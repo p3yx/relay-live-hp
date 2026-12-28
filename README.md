@@ -32,8 +32,9 @@ Aplikasi: `com.peyxdev.relaylive` — proyek di `app/` (Kotlin + Jetpack Compose
 |---|---|
 | `obs_engine.py` | Engine live PC (libobs langsung, tanpa aplikasi OBS). `--hp auto` menemukan HP lewat mDNS adb atau kontrol HTTP aplikasi (port 8768) dan menyalakan relay otomatis; fallback cara lama (probe port 1935) tetap didukung. OBS harus tetap terpasang (DLL/plugin dipakai). |
 | `engine_control.py` | Server kontrol di PC (port 8770): HP bisa start/stop `obs_engine.py`. Default mode `relay` (encode di HP); mode `direct` (PC push langsung ke platform, API desktop saja) dan `test=<file.flv>` (rekam 15 detik, tidak live) juga tersedia. |
-| `start-relay.bat` | **Start cepat di desktop**: menyalakan `engine_control.py` bila belum jalan, lalu menampilkan status relay di HP. |
-| `engine-control.bat` | Jalankan `engine_control.py` saja. |
+| `start-relay.bat` | **Start cepat di desktop**: meminta UAC (Administrator, untuk Game Capture), menyalakan `engine_control.py` **di background tanpa jendela** (pythonw, port 8770) bila belum jalan, lalu menampilkan status relay di HP. |
+| `stop-relay.bat` | Hentikan engine lalu server background port 8770. |
+| `engine-control.bat` | Jalankan `engine_control.py` di background saja (elevated, tanpa jendela). |
 | `relay_phone.py` | Kontrol relay HP dari desktop: `status`, `start`, `stop`, `add`, `remove`, `clear`, `config k=v`, `log`, `engine-status/start/stop`. |
 | `live-hp.bat` | Jalankan engine lewat relay HP: `--hp <IP-HP> --bitrate 4000`. |
 | `live.bat` | Jalankan engine langsung ke platform (tanpa HP). |

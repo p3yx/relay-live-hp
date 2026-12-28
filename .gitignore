@@ -21,3 +21,4 @@ debug.keystore
 __pycache__/
 *.pyc
 engine.log
+relay-status.txt
