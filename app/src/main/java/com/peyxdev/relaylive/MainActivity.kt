@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -560,9 +561,9 @@ private fun RelayTab(
                     )
                     StatTile(
                         "TUJUAN",
-                        "${cfg.urls.size} platform",
+                        "${cfg.activeUrls.size} platform",
                         Modifier.weight(1f),
-                        warn = cfg.urls.isEmpty(),
+                        warn = cfg.activeUrls.isEmpty(),
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -675,7 +676,7 @@ private fun RelayTab(
         if (!running) {
             Button(
                 onClick = {
-                    if (cfg.urls.isEmpty()) {
+                    if (cfg.activeUrls.isEmpty()) {
                         Toast.makeText(
                             ctx, "Tambahkan URL RTMP tujuan dulu di tab TUJUAN",
                             Toast.LENGTH_LONG,
@@ -888,7 +889,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
         when {
             url.isEmpty() -> error = "URL masih kosong."
             !url.contains("://") -> error = "URL harus lengkap, contoh: rtmp://server/live/key"
-            cfg.urls.contains(url) -> error = "URL ini sudah ada di daftar."
+            cfg.urls.contains(url) || cfg.disabled.contains(url) -> error = "URL ini sudah ada di daftar."
             else -> {
                 error = ""
                 newUrl = ""
@@ -955,13 +956,15 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                 letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             if (cfg.urls.isNotEmpty()) {
                 Text("Hapus semua", color = MUTED, fontSize = 11.sp,
-                    modifier = Modifier.clickable { onChange(cfg.copy(urls = emptyList())) }
+                    modifier = Modifier.clickable {
+                        onChange(cfg.copy(urls = emptyList(), disabled = emptyList()))
+                    }
                         .padding(horizontal = 8.dp, vertical = 6.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
 
-        if (cfg.urls.isEmpty()) {
+        if (cfg.activeUrls.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = SURFACE),
                 shape = RoundedCornerShape(18.dp),
@@ -1008,10 +1011,23 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                         Text(url, color = TEXT, fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
                     }
+                    val destOn = url !in cfg.disabled
+                    Switch(
+                        checked = destOn,
+                        onCheckedChange = { v ->
+                            onChange(cfg.copy(
+                                disabled = if (v) cfg.disabled.filter { it != url }
+                                         else cfg.disabled + url
+                            ))
+                        }
+                    )
                     Box(
                         Modifier.size(32.dp).clip(CircleShape).background(SURFACE2)
                             .clickable {
-                                onChange(cfg.copy(urls = cfg.urls.filterIndexed { i, _ -> i != index }))
+                                onChange(cfg.copy(
+                                    urls = cfg.urls.filterIndexed { i, _ -> i != index },
+                                    disabled = cfg.disabled.filter { it != url }
+                                ))
                             },
                         contentAlignment = Alignment.Center,
                     ) {

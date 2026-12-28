@@ -26,7 +26,12 @@ data class RelayConfig(
     val hwaccel: Boolean = false,         // decode hardware (mediacodec) bila encode
     val backend: String = "binary",       // "binary" (standalone di APK) | "ffmpegkit"; "termux" lama dinormalisasi
     val urls: List<String> = emptyList(),
+    val disabled: List<String> = emptyList(),
 ) {
+    /** URL yang benar-benar aktif (dijalankan ke output). */
+    val activeUrls: List<String>
+        get() = urls.filter { it !in disabled }
+
     fun pcUrl(ip: String) = "rtmp://$ip:$localPort/live/$localKey"
 
     fun scaleLabel() = when (scale) {
@@ -46,9 +51,15 @@ fun normalizeBackend(raw: String?): String = when (raw) {
 
 fun loadConfig(prefs: SharedPreferences): RelayConfig {
     val urls = mutableListOf<String>()
+    val disabled = mutableListOf<String>()
     try {
         val arr = JSONArray(prefs.getString("urls", "[]") ?: "[]")
         for (i in 0 until arr.length()) urls.add(arr.optString(i))
+    } catch (e: Exception) {
+    }
+    try {
+        val arr = JSONArray(prefs.getString("disabled", "[]") ?: "[]")
+        for (i in 0 until arr.length()) disabled.add(arr.optString(i))
     } catch (e: Exception) {
     }
     return RelayConfig(
@@ -64,12 +75,15 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         hwaccel = prefs.getBoolean("hwaccel", false),
         backend = normalizeBackend(prefs.getString("backend", null)),
         urls = urls.filter { it.isNotBlank() },
+        disabled = disabled.filter { it.isNotBlank() },
     )
 }
 
 fun saveConfig(prefs: SharedPreferences, cfg: RelayConfig) {
     val arr = JSONArray()
     cfg.urls.forEach { arr.put(it) }
+    val disArr = JSONArray()
+    cfg.disabled.forEach { disArr.put(it) }
     prefs.edit()
         .putString("mode", cfg.mode)
         .putString("encoder", cfg.encoder)
@@ -83,6 +97,7 @@ fun saveConfig(prefs: SharedPreferences, cfg: RelayConfig) {
         .putBoolean("hwaccel", cfg.hwaccel)
         .putString("backend", cfg.backend)
         .putString("urls", arr.toString())
+        .putString("disabled", disArr.toString())
         .apply()
 }
 
@@ -247,19 +262,17 @@ object RelayEngine {
         }
         val (w, h) = dim
         // setsar=1 + -s membantu memastikan resolusi & rasio piksel terkunci.
-        // Di HP pakai bilinear (bukan lanczos seperti script Termux): lanczos
-        // di 1080p menghabiskan banyak CPU dan membuat encode tertinggal.
+        // Tanpa pilihan flags scaler (bicubic/lanczos dll) — tetap jalan.
         // Dengan hwaccel, frame datang sebagai mediacodec — format=yuv420p
         // memaksakan download ke software frame untuk filter/encoder.
-        // Backend binary memakai lanczos persis script aslinya, dan NV12
-        // eksplisit untuk encoder mediacodec-nya (anti rainbow).
-        val flags = if (binaryBackend) "lanczos" else "bilinear"
+        // Backend binary memakai NV12 eksplisit untuk encoder mediacodec-nya
+        // (anti rainbow).
         val conv = when {
             binaryBackend && mediacodecEnc -> ",format=nv12"
             hwaccel -> ",format=yuv420p"
             else -> ""
         }
-        val vf = "scale=$w:$h:flags=$flags,setsar=1" + conv
+        val vf = "scale=$w:$h,setsar=1" + conv
         return listOf("-vf", vf, "-s", "${w}x$h")
     }
 
@@ -302,8 +315,9 @@ object RelayEngine {
             ) + fpsFlag + listOf("-c:a", "copy")
         }
 
-        val opsi = if (cfg.urls.size > 1) "f=flv:onfail=ignore" else "f=flv"
-        val tujuan = cfg.urls.joinToString("|") { "[$opsi]$it" }
+        val dests = cfg.activeUrls
+        val opsi = if (dests.size > 1) "f=flv:onfail=ignore" else "f=flv"
+        val tujuan = dests.joinToString("|") { "[$opsi]$it" }
 
         val args = mutableListOf(
             "-hide_banner",

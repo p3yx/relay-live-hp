@@ -160,7 +160,7 @@ class RelayService : Service() {
         if (loopRunning) return
         val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
         val cfg0 = loadConfig(prefs)
-        if (cfg0.urls.isEmpty()) {
+        if (cfg0.activeUrls.isEmpty()) {
             RelayState.addLog("[!] Belum ada URL RTMP tujuan. Tambahkan dulu lewat menu TUJUAN.")
             return
         }
@@ -193,7 +193,7 @@ class RelayService : Service() {
         RelayState.addLog("Relay dijalankan via binary ffmpeg standalone (di dalam aplikasi).")
         RelayState.addLog("Server PC : ${cfg.pcUrl(ip)}")
         RelayState.addLog("Status    : ${RelayEngine.infoLine(cfg, activeEnc)}")
-        RelayState.addLog("Tujuan    : ${cfg.urls.size} platform")
+        RelayState.addLog("Tujuan    : ${cfg.activeUrls.size} platform")
         updateNotif("Relay binary berjalan — menunggu PC")
         loopThread = thread(name = "relay-termux") { runTermuxLoop() }
     }
@@ -204,7 +204,7 @@ class RelayService : Service() {
         val ffmpegFile = java.io.File(applicationInfo.nativeLibraryDir, "libtermuxffmpeg.so")
         while (loopRunning) {
             val cfg = loadConfig(prefs)
-            if (cfg.urls.isEmpty()) {
+            if (cfg.activeUrls.isEmpty()) {
                 RelayState.addLog("[!] Belum ada URL RTMP tujuan. Tambahkan dulu lewat menu TUJUAN.")
                 break
             }
@@ -322,7 +322,7 @@ class RelayService : Service() {
         val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
         while (loopRunning) {
             val cfg = loadConfig(prefs)
-            if (cfg.urls.isEmpty()) {
+            if (cfg.activeUrls.isEmpty()) {
                 RelayState.addLog("[!] Belum ada URL RTMP tujuan. Tambahkan dulu lewat menu TUJUAN.")
                 break
             }
@@ -340,7 +340,7 @@ class RelayService : Service() {
             RelayState.addLog("URL Penuh : ${cfg.pcUrl(ip)}")
             RelayState.addLog("Status    : ${RelayEngine.infoLine(cfg, activeEnc)}")
             RelayState.addLog("Log Mode  : ${cfg.logMode.uppercase()} (cek baris Input #0 & Output #0)")
-            RelayState.addLog("Tujuan    : ${cfg.urls.size} platform")
+            RelayState.addLog("Tujuan    : ${cfg.activeUrls.size} platform")
             RelayState.addLog("Tekan HENTIKAN di aplikasi untuk berhenti.")
             RelayState.addLog("=========================================")
             RelayState.addLog("Menunggu koneksi dari PC...")
@@ -489,7 +489,7 @@ class RelayService : Service() {
                     if (url.contains("://")) {
                         val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
                         val cfg = loadConfig(prefs)
-                        if (!cfg.urls.contains(url)) {
+                        if (!cfg.urls.contains(url) && !cfg.disabled.contains(url)) {
                             saveConfig(prefs, cfg.copy(urls = cfg.urls + url))
                             RelayState.addLog("Tujuan ditambah (HTTP): $url")
                         }
@@ -503,14 +503,15 @@ class RelayService : Service() {
                     val url = params["url"]?.trim().orEmpty()
                     val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
                     val cfg = loadConfig(prefs)
-                    saveConfig(prefs, cfg.copy(urls = cfg.urls.filter { it != url }))
+                    saveConfig(prefs, cfg.copy(urls = cfg.urls.filter { it != url },
+                        disabled = cfg.disabled.filter { it != url }))
                     RelayState.addLog("Tujuan dihapus (HTTP): $url")
                     respondJson(client, statusJson())
                 }
                 path == "/clear" && (method == "POST" || method == "GET") -> {
                     val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
                     val cfg = loadConfig(prefs)
-                    saveConfig(prefs, cfg.copy(urls = emptyList()))
+                    saveConfig(prefs, cfg.copy(urls = emptyList(), disabled = emptyList()))
                     RelayState.addLog("Semua tujuan dihapus (HTTP).")
                     respondJson(client, statusJson())
                 }
@@ -567,7 +568,7 @@ class RelayService : Service() {
         val uptime = if (RelayState.running && RelayState.startedAt > 0)
             (System.currentTimeMillis() - RelayState.startedAt) / 1000 else 0
         fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
-        val urls = cfg.urls.joinToString(",") { "\"${esc(it)}\"" }
+        val urls = cfg.activeUrls.joinToString(",") { "\"${esc(it)}\"" }
         return "{" +
             "\"running\":${RelayState.running}," +
             "\"waiting_for_pc\":${RelayState.waitingForPc}," +
@@ -621,7 +622,7 @@ class RelayService : Service() {
             Encoder: $shownEnc (${cfg.encoder}) |
             Mode: ${cfg.mode} | Skala: ${cfg.scaleLabel()} |
             ${cfg.fps} fps @ ${cfg.bitrate} kbps<br>
-            Tujuan: ${cfg.urls.size} URL<br>
+            Tujuan: ${cfg.activeUrls.size} URL<br>
             ${RelayState.statsLine}</div>
             <form method="post" action="/start" style="display:inline"><button type="submit">MULAI RELAY</button></form>
             <form method="post" action="/stop" style="display:inline"><button class="stop" type="submit">HENTIKAN</button></form>
