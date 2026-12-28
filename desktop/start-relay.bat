@@ -5,6 +5,13 @@ rem  1) engine_control.py (port 8770) bila belum jalan
 rem  2) tampilkan status relay di HP (port 8768)
 rem  Pakai: start-relay.bat [nopause]
 rem ============================================================
+rem Game Capture butuh Administrator (integritas sama dengan game),
+rem jadi file ini meminta UAC dulu bila belum elevated. Server yang
+rem menyala dari sini otomatis elevated dan engine turunannya juga.
+net session >nul 2>&1 && goto :run
+if "%~1"=="" (powershell -NoProfile -Command "Start-Process -Verb RunAs -FilePath '%~f0'") else (powershell -NoProfile -Command "Start-Process -Verb RunAs -FilePath '%~f0' -ArgumentList '%*'")
+exit /b
+:run
 cd /d "%~dp0"
 where py >nul 2>nul && (set "PY=py") || (set "PY=python")
 

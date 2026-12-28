@@ -361,6 +361,15 @@ def main():
         k.GetCurrentProcess.restype = C.c_void_p
         k.SetPriorityClass.argtypes = [C.c_void_p, C.c_uint32]
         k.SetPriorityClass(k.GetCurrentProcess(), 0x8000)
+        # Game Capture hanya bisa menyuntikkan hook ke proses selevel integritasnya:
+        # game yang jalan sebagai Administrator tidak tertangkap dari proses biasa.
+        if not C.windll.shell32.IsUserAnAdmin():
+            print("PERINGATAN: TIDAK Administrator - Game Capture TIDAK akan tertangkap "
+                  "untuk game yang berjalan sebagai Administrator (layar hitam). "
+                  "Hentikan engine ini, jalankan lewat start-relay.bat / live-hp.bat "
+                  "dan klik Yes di UAC.", flush=True)
+        else:
+            print("Administrator: OK (Game Capture siap)", flush=True)
     else:
         x11 = C.CDLL("libX11.so.6")
         x11.XOpenDisplay.restype = C.c_void_p
