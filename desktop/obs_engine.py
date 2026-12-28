@@ -219,24 +219,40 @@ def gateways():
 
 
 def adb_ips():
-    # HP dengan Wireless debugging aktif mengumumkan IP-nya lewat mDNS
+    # HP dengan Wireless debugging aktif: mDNS + device serial TCP (IP:port).
     local = Path(__file__).resolve().with_name("adb.exe" if WIN else "adb")
     toolchain = Path(r"D:\apk tools\toolchain\android-sdk\platform-tools\adb.exe")
     adb = (shutil.which("adb") or (str(local) if local.is_file() else None)
            or (str(toolchain) if toolchain.is_file() else None))
     if not adb:
         return []
-    for _ in range(3):
+    ips = []
+    # 1) Serial TCP yang sudah terhubung (paling andal): "192.168.0.232:5555  device"
+    try:
+        out = subprocess.run([adb, "devices"], capture_output=True, text=True,
+                             errors="ignore", timeout=10).stdout
+        ips += re.findall(r"^(\d+(?:\.\d+){3}):\d+\s+device\b", out, re.M)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    # 2) mDNS (wireless debugging / pairing)
+    for _ in range(2):
         try:
             text = subprocess.run([adb, "mdns", "services"], capture_output=True, text=True,
                                   errors="ignore", timeout=10).stdout
         except (OSError, subprocess.TimeoutExpired):
-            return []
-        ips = re.findall(r"_adb\S*\s+(\d+(?:\.\d+){3}):\d+", text)
+            break
+        ips += re.findall(r"_adb\S*\s+(\d+(?:\.\d+){3}):\d+", text)
         if ips:
-            return ips
-        time.sleep(2)  # server adb yang baru hidup butuh waktu
-    return []
+            break
+        time.sleep(1)
+    # unik, pertahankan urutan
+    seen = set()
+    out_ips = []
+    for ip in ips:
+        if ip not in seen:
+            seen.add(ip)
+            out_ips.append(ip)
+    return out_ips
 
 
 def _relay_http(ip, path, method="GET", timeout=3):
