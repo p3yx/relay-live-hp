@@ -100,7 +100,7 @@ def linux_opengl(obs):
     return name.encode() if Path("/usr/lib/x86_64-linux-gnu", name).exists() else b"libobs-opengl"
 
 
-def start_graphics(obs, profile):
+def start_graphics(obs, profile, out_width=0, out_height=0):
     ini = read_ini(profile / "basic.ini")
 
     def get(section, key, default):
@@ -116,7 +116,8 @@ def start_graphics(obs, profile):
     video = VideoInfo(
         b"libobs-d3d11" if WIN else linux_opengl(obs), num, den,
         int(get("Video", "BaseCX", 1920)), int(get("Video", "BaseCY", 1080)),
-        int(get("Video", "OutputCX", 1280)), int(get("Video", "OutputCY", 720)),
+        out_width or int(get("Video", "OutputCX", 1280)),
+        out_height or int(get("Video", "OutputCY", 720)),
         2,  # NV12
         int(get("Video", "AdapterIdx", 0)), True, 2, 1,
         scale.get(get("Video", "ScaleType", "bicubic"), 2))
@@ -348,6 +349,10 @@ def main():
     p.add_argument("--hp", nargs="?", const="auto", metavar="IP",
                    help="kirim ke relay.sh di HP (IP dicari otomatis)")
     p.add_argument("--bitrate", type=int, default=15000, help="bitrate kbps ke HP")
+    p.add_argument("--width", type=int, default=0,
+                   help="override lebar output (0 = profil). Relay: 720 meringankan decode HP")
+    p.add_argument("--height", type=int, default=0,
+                   help="override tinggi output (0 = profil). Relay: 1280 meringankan decode HP")
     args = p.parse_args()
 
     scenes, profile = load_config(args)
@@ -380,7 +385,7 @@ def main():
         sys.exit("libobs gagal dimulai")
     if WIN:
         obs.call("obs_add_data_path", None, "../../data/libobs/")
-    ini = start_graphics(obs, profile)
+    ini = start_graphics(obs, profile, args.width, args.height)
     load_modules(obs, args.obs, SKIP | ({"obs-browser"} if args.no_browser else set()))
     keep = load_scenes(obs, scenes, args.scene)
     output = make_output(obs, ini, profile, test, phone, args.bitrate)
