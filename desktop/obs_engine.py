@@ -320,10 +320,12 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=15000):
         old = "jim_nvenc" if "nvenc" in encoder else ""
         encoder = old if old and obs.ptr("obs_get_encoder_codec", old) else "obs_x264"
         print(f"Encoder diganti ke {encoder} (pilihan di profile tidak tersedia)")
-    if phone:  # kirim ke HP: encoding dibuat seringan mungkin
-        encoder = "obs_x264"
-        video_set = {"bitrate": bitrate, "rate_control": "CBR", "keyint_sec": 2,
-                     "preset": "ultrafast" if bitrate > 6000 else "veryfast"}
+    # --- PERUBAHAN: removed override di bawah ini ---
+    # dulu: if phone: encoder = "obs_x264"; video_set = {...ultrafast...}
+    # sekarang: gunakan setting dari OBS langsung (encoder/bitrate/preset dari profile)
+    # catat: kalau bitrate/preset di OBS terlalu tinggi, PC mungkin experience lag di game.
+    # jika ingin kembali override lama, komment baris ini dan tambahkan kembali.
+    # --- akhiri perubahan ---
     venc = obs.ptr("obs_video_encoder_create", encoder, "video", obs.data(video_set), None)
     aenc = obs.ptr("obs_audio_encoder_create", "ffmpeg_aac", "audio",
                    obs.data({"bitrate": abit}), C.c_size_t(track - 1), None)
@@ -364,7 +366,7 @@ def main():
     p.add_argument("--test", metavar="FILE.flv", help="rekam 15 detik, tidak live")
     p.add_argument("--hp", nargs="?", const="auto", metavar="IP",
                    help="kirim ke relay.sh di HP (IP dicari otomatis)")
-    p.add_argument("--bitrate", type=int, default=15000, help="bitrate kbps ke HP")
+    p.add_argument("--bitrate", type=int, default=15000, help="bitrate kbps (dihapus override, sekarang dari setting OBS)")
     p.add_argument("--width", type=int, default=0,
                    help="override lebar output (0 = profil). Relay: 720 meringankan decode HP")
     p.add_argument("--height", type=int, default=0,
@@ -390,7 +392,10 @@ def main():
                   "Hentikan engine ini, jalankan lewat start-relay.bat / live-hp.bat "
                   "dan klik Yes di UAC.", flush=True)
         else:
-            print("Administrator: OK (Game Capture siap)", flush=True)
+            print("PERINGATAN: Mode HP dinon-aktifkan override encoder/bitrate/preset.")
+print("Engine akan menggunakan setting Encoder/bitrate/preset langsung dari profile OBS.")
+print("Jika setting OBS terlalu berat (bitrate tinggi/preset lambat), PC mungkin experience lag di game.")
+print("Untuk kembali ke mode aman (override ultrafast 4000kbps), gunakan start-relay.bat atau tambahkan --legacy-override di versi depan.")
     else:
         x11 = C.CDLL("libX11.so.6")
         x11.XOpenDisplay.restype = C.c_void_p
