@@ -489,7 +489,7 @@ class RelayService : Service() {
                     if (url.contains("://")) {
                         val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
                         val cfg = loadConfig(prefs)
-                        if (!cfg.urls.contains(url) && !cfg.disabled.contains(url)) {
+                        if (!cfg.activeUrls.contains(url) && !cfg.disabled.contains(url)) {
                             saveConfig(prefs, cfg.copy(urls = cfg.urls + url))
                             RelayState.addLog("Tujuan ditambah (HTTP): $url")
                         }
@@ -503,7 +503,7 @@ class RelayService : Service() {
                     val url = params["url"]?.trim().orEmpty()
                     val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
                     val cfg = loadConfig(prefs)
-                    saveConfig(prefs, cfg.copy(urls = cfg.urls.filter { it != url },
+                    saveConfig(prefs, cfg.copy(urls = cfg.activeUrls.filter { it != url },
                         disabled = cfg.disabled.filter { it != url }))
                     RelayState.addLog("Tujuan dihapus (HTTP): $url")
                     respondJson(client, statusJson())

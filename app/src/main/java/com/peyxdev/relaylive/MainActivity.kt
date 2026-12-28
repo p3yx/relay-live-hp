@@ -890,7 +890,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
         when {
             url.isEmpty() -> error = "URL masih kosong."
             !url.contains("://") -> error = "URL harus lengkap, contoh: rtmp://server/live/key"
-            cfg.urls.contains(url) || cfg.disabled.contains(url) -> error = "URL ini sudah ada di daftar."
+            cfg.activeUrls.contains(url) || cfg.disabled.contains(url) -> error = "URL ini sudah ada di daftar."
             else -> {
                 error = ""
                 newUrl = ""
@@ -955,7 +955,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("TERSIMPAN", color = LIME, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-            if (cfg.urls.isNotEmpty()) {
+            if (cfg.activeUrls.isNotEmpty()) {
                 Text("Hapus semua", color = MUTED, fontSize = 11.sp,
                     modifier = Modifier.clickable {
                         onChange(cfg.copy(urls = emptyList(), disabled = emptyList()))
@@ -986,7 +986,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                 }
             }
         }
-        cfg.urls.forEachIndexed { index, url ->
+        cfg.activeUrls.forEachIndexed { index, url ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = SURFACE),
                 shape = RoundedCornerShape(18.dp),
@@ -1026,7 +1026,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                         Modifier.size(32.dp).clip(CircleShape).background(SURFACE2)
                             .clickable {
                                 onChange(cfg.copy(
-                                    urls = cfg.urls.filterIndexed { i, _ -> i != index },
+                                    urls = cfg.activeUrls.filterIndexed { i, _ -> i != index },
                                     disabled = cfg.disabled.filter { it != url }
                                 ))
                             },
@@ -1159,6 +1159,22 @@ private fun SettingTab(
             }
             Spacer(Modifier.height(12.dp))
         }
+        Spacer(Modifier.height(14.dp))
+        SettingCard("Filter Video") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("Lanczos", cfg.filter == "lanczos") { onChange(cfg.copy(filter = "lanczos")) }
+                Chip("Bilinear", cfg.filter == "bilinear") { onChange(cfg.copy(filter = "bilinear")) }
+                Chip("Off", cfg.filter == "off") { onChange(cfg.copy(filter = "off")) }
+            }
+            Text("Lanczos: sharp tapi CPU lebih",
+                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Bilinear: seimbang (default)",
+                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Off: tanpa filter scaler",
+                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.height(12.dp))
 
         SettingCard("Koneksi PC → HP") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),

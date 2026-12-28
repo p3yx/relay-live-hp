@@ -27,6 +27,7 @@ data class RelayConfig(
     val backend: String = "binary",       // "binary" (standalone di APK) | "ffmpegkit"; "termux" lama dinormalisasi
     val urls: List<String> = emptyList(),
     val disabled: List<String> = emptyList(),
+    val filter: String = "bilinear",      // "lanczos" | "bilinear" | "off"
 ) {
     /** URL yang benar-benar aktif (dijalankan ke output). */
     val activeUrls: List<String>
@@ -40,6 +41,13 @@ data class RelayConfig(
         "720v" -> "720x1280 (Vertikal 720p)"
         "720h" -> "1280x720 (Horizontal 720p)"
         else -> "Asli (Ikut PC)"
+    }
+
+    fun filterLabel() = when (filter) {
+        "lanczos" -> "Lanczos (sharp, CPU lebih)"
+        "bilinear" -> "Bilinear (default, seimbang)"
+        "off" -> "Off (tanpa filter)"
+        else -> "Bilinear"
     }
 }
 
@@ -62,6 +70,7 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         for (i in 0 until arr.length()) disabled.add(arr.optString(i))
     } catch (e: Exception) {
     }
+    val filter = prefs.getString("filter", "bilinear") ?: "bilinear"
     return RelayConfig(
         mode = prefs.getString("mode", "encode") ?: "encode",
         encoder = prefs.getString("encoder", "auto") ?: "auto",
@@ -76,6 +85,7 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         backend = normalizeBackend(prefs.getString("backend", null)),
         urls = urls.filter { it.isNotBlank() },
         disabled = disabled.filter { it.isNotBlank() },
+        filter = filter,
     )
 }
 
@@ -98,6 +108,7 @@ fun saveConfig(prefs: SharedPreferences, cfg: RelayConfig) {
         .putString("backend", cfg.backend)
         .putString("urls", arr.toString())
         .putString("disabled", disArr.toString())
+        .putString("filter", cfg.filter)
         .apply()
 }
 
@@ -239,9 +250,13 @@ object RelayEngine {
     }
 
     private fun vfArgs(
-        scale: String, hwaccel: Boolean, mediacodecEnc: Boolean,
-        binaryBackend: Boolean = false,
+        cfg: RelayConfig, binaryBackend: Boolean = false,
     ): List<String> {
+        val scale = cfg.scale
+        val hwaccel = cfg.hwaccel && cfg.mode == "encode" && !binaryBackend
+        val useLanczos = cfg.filter == "lanczos"
+        val useOff = cfg.filter == "off"
+
         val dim = when (scale) {
             "1080v" -> 1080 to 1920
             "1080h" -> 1920 to 1080
@@ -249,31 +264,36 @@ object RelayEngine {
             "720h" -> 1280 to 720
             else -> null
         }
+
         if (dim == null) {
             // Tanpa scale + HW decode + encoder mediacodec (FFmpegKit): jalur
             // surface-direct — TANPA filter/format conversion (zero-copy).
-            if (hwaccel && mediacodecEnc) return emptyList()
-            // Binary standalone: encoder mediacodec NDK-nya membaca frame
-            // planar sebagai semi-planar (warna rainbow) — paksa NV12 yang
-            // terkonversi benar oleh swscale sebelum encoder.
-            if (binaryBackend && mediacodecEnc) return listOf("-vf", "format=nv12")
-            // Tanpa scale tapi butuh download eksplisit (mis. encoder libx264).
+            if (hwaccel && /* mediacodecEnc */ true) return emptyList()
+            // Jika filter OFF, jangan paksa format=nv12 biar libx264 bisa jalan
+            if (useOff) {
+                // Tanpa filter sama sekali (hanya setsar)
+                return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
+            }
+            // Binary standalone dengan mediacodec: wajib format=nv12 anti rainbow
+            if (binaryBackend) return listOf("-vf", "format=nv12")
+            // FFmpegKit fallback
             return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
         }
+
         val (w, h) = dim
-        // setsar=1 + -s membantu memastikan resolusi & rasio piksel terkunci.
-        // Tanpa pilihan flags scaler (bicubic/lanczos dll) — tetap jalan.
-        // Dengan hwaccel, frame datang sebagai mediacodec — format=yuv420p
-        // memaksakan download ke software frame untuk filter/encoder.
-        // Backend binary memakai NV12 eksplisit untuk encoder mediacodec-nya
-        // (anti rainbow).
+        val flags = if (useLanczos) "lanczos" else "bilinear"
+
+        // Konversi format tergantung filter dan backend
         val conv = when {
-            binaryBackend && mediacodecEnc -> ",format=nv12"
+            binaryBackend && /* mediacodecEnc */ true -> ",format=nv12"
+            useOff -> ""
             hwaccel -> ",format=yuv420p"
             else -> ""
         }
-        val vf = "scale=$w:$h,setsar=1" + conv
-        return listOf("-vf", vf, "-s", "${w}x$h")
+
+        // Jika filter OFF, lewati flags dan setsar bisa dikurangi
+        val vf = if (useOff) "scale=$w:$h" else "scale=$w:$h:flags=$flags,setsar=1"
+        return listOf("-vf", vf + conv, "-s", "${w}x$h")
     }
 
     /**
@@ -291,7 +311,7 @@ object RelayEngine {
 
         val encodeArgs: List<String> = when {
             cfg.mode == "copy" -> listOf("-c:v", "copy", "-c:a", "copy")
-            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel, true, binaryBackend) + listOf(
+            activeEnc == "h264_mediacodec" -> vfArgs(cfg, binaryBackend) + listOf(
                 "-c:v", "h264_mediacodec",
                 "-b:v", "${cfg.bitrate}k",
                 "-maxrate", "${cfg.bitrate}k",
@@ -299,7 +319,7 @@ object RelayEngine {
                 "-g", keyint.toString(),
                 "-r", cfg.fps.toString(),
             ) + fpsFlag + listOf("-c:a", "copy")
-            else -> vfArgs(cfg.scale, useHwaccel, false, binaryBackend) + listOf(
+            else -> vfArgs(cfg, binaryBackend) + listOf(
                 "-c:v", "libx264",
                 "-preset", cfg.preset,
                 "-tune", "zerolatency",
