@@ -17,6 +17,9 @@ captures/
 *.keystore
 debug.keystore
 
+# Binary ffmpeg Termux hasil unduhan script (dibangun ulang tiap release).
+app/src/main/jniLibs/
+
 # Sisa runtime desktop.
 __pycache__/
 *.pyc

@@ -24,6 +24,7 @@ data class RelayConfig(
     val localKey: String = "tes",
     val logMode: String = "info",         // "info" | "warning"
     val hwaccel: Boolean = false,         // decode hardware (mediacodec) bila encode
+    val backend: String = "binary",       // "binary" (standalone di APK) | "ffmpegkit"; "termux" lama dinormalisasi
     val urls: List<String> = emptyList(),
 ) {
     fun pcUrl(ip: String) = "rtmp://$ip:$localPort/live/$localKey"
@@ -35,6 +36,12 @@ data class RelayConfig(
         "720h" -> "1280x720 (Horizontal 720p)"
         else -> "Asli (Ikut PC)"
     }
+}
+
+/** Nilai lama "termux" dan kosong sama-sama berarti binary standalone. */
+fun normalizeBackend(raw: String?): String = when (raw) {
+    "ffmpegkit" -> "ffmpegkit"
+    else -> "binary"
 }
 
 fun loadConfig(prefs: SharedPreferences): RelayConfig {
@@ -55,6 +62,7 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         localKey = prefs.getString("localKey", "tes") ?: "tes",
         logMode = prefs.getString("logMode", "info") ?: "info",
         hwaccel = prefs.getBoolean("hwaccel", false),
+        backend = normalizeBackend(prefs.getString("backend", null)),
         urls = urls.filter { it.isNotBlank() },
     )
 }
@@ -73,9 +81,14 @@ fun saveConfig(prefs: SharedPreferences, cfg: RelayConfig) {
         .putString("localKey", cfg.localKey)
         .putString("logMode", cfg.logMode)
         .putBoolean("hwaccel", cfg.hwaccel)
+        .putString("backend", cfg.backend)
         .putString("urls", arr.toString())
         .apply()
 }
+
+enum class LogLevel { INFO, OK, WARN, ERROR, STREAM }
+
+data class LogEntry(val text: String, val level: LogLevel)
 
 /** Status hidup relay yang dibaca UI (dan server kontrol HTTP). */
 object RelayState {
@@ -89,20 +102,42 @@ object RelayState {
     @Volatile var startedAt: Long = 0L
     @Volatile var statsLine = ""
 
-    val logs = MutableStateFlow<List<String>>(emptyList())
+    val logs = MutableStateFlow<List<LogEntry>>(emptyList())
     private val lock = Any()
-    private val ring = ArrayDeque<String>()
+    private val ring = ArrayDeque<LogEntry>()
 
-    fun addLog(line: String) {
-        val clean = line.trimEnd('\r', '\n')
-        if (clean.isBlank()) return
-        // Baris statistik frame=... dari ffmpeg masuk ke statsLine saja,
-        // jangan memenuhi kotak log.
-        if (clean.startsWith("frame=")) return
-        synchronized(lock) {
-            ring.addLast(clean)
-            while (ring.size > 500) ring.removeFirst()
-            logs.value = ring.toList()
+    fun classify(line: String): LogLevel {
+        val l = line.lowercase()
+        return when {
+            l.contains("error") || l.contains("gagal") || l.contains("failed") ||
+                l.contains("cannot") || l.contains("i/o error") ||
+                l.contains("broken pipe") || l.contains("permission denied") ||
+                l.contains("invalid argument") || l.contains("connection refused") ||
+                l.contains("connection reset") -> LogLevel.ERROR
+            l.contains("warning") || l.contains("peringatan") -> LogLevel.WARN
+            line.startsWith("Input #") || line.startsWith("Output #") ||
+                line.contains("Stream #") || line.contains("Stream:") -> LogLevel.STREAM
+            l.contains("berhasil") || l.contains("successful") ||
+                l.contains("terhubung") || l.contains("siap") ||
+                line.contains("OK") -> LogLevel.OK
+            else -> LogLevel.INFO
+        }
+    }
+
+    fun addLog(raw: String) {
+        // Pecah \r dan \n: baris progress ffmpeg sering terpotong \r sehingga
+        // tampil berantakan — setiap fragmen menjadi satu baris log bersih.
+        for (part in raw.split('\r', '\n')) {
+            val clean = part.trim()
+            if (clean.isBlank()) continue
+            // Baris statistik frame=... masuk ke statsLine saja.
+            if (clean.startsWith("frame=")) continue
+            val entry = LogEntry(clean, classify(clean))
+            synchronized(lock) {
+                ring.addLast(entry)
+                while (ring.size > 500) ring.removeFirst()
+                logs.value = ring.toList()
+            }
         }
     }
 
@@ -166,9 +201,15 @@ object RelayEngine {
         }
     }
 
-    /** Padanan get_active_encoder() di script. */
+    /** Backend binary standalone (termasuk nilai lama "termux"). */
+    fun isBinaryBackend(cfg: RelayConfig): Boolean =
+        cfg.backend == "binary" || cfg.backend == "termux"
+
+    /** Padanan get_active_encoder() di script. Backend binary selalu punya
+     * mediacodec (ffmpeg standalone), tidak bergantung deteksi FFmpegKit. */
     fun activeEncoder(cfg: RelayConfig): String = when {
         cfg.encoder == "libx264" -> "libx264"
+        isBinaryBackend(cfg) -> "h264_mediacodec"
         cfg.encoder == "mediacodec" && RelayState.hasMediacodec -> "h264_mediacodec"
         cfg.encoder == "auto" && RelayState.hasMediacodec -> "h264_mediacodec"
         else -> "libx264"
@@ -182,7 +223,10 @@ object RelayEngine {
             "[HP] Software Encode (libx264 / ${cfg.preset}) | ${cfg.scaleLabel()} | ${cfg.fps}fps @ ${cfg.bitrate}kbps"
     }
 
-    private fun vfArgs(scale: String, hwaccel: Boolean, mediacodecEnc: Boolean): List<String> {
+    private fun vfArgs(
+        scale: String, hwaccel: Boolean, mediacodecEnc: Boolean,
+        binaryBackend: Boolean = false,
+    ): List<String> {
         val dim = when (scale) {
             "1080v" -> 1080 to 1920
             "1080h" -> 1920 to 1080
@@ -191,10 +235,13 @@ object RelayEngine {
             else -> null
         }
         if (dim == null) {
-            // Tanpa scale + HW decode + encoder mediacodec: jalur surface-direct
-            // seperti Termux — frame tinggal di surface GPU, TANPA filter/format
-            // conversion sama sekali (zero-copy). Inilah jalur 1080p yang ringan.
+            // Tanpa scale + HW decode + encoder mediacodec (FFmpegKit): jalur
+            // surface-direct — TANPA filter/format conversion (zero-copy).
             if (hwaccel && mediacodecEnc) return emptyList()
+            // Binary standalone: encoder mediacodec NDK-nya membaca frame
+            // planar sebagai semi-planar (warna rainbow) — paksa NV12 yang
+            // terkonversi benar oleh swscale sebelum encoder.
+            if (binaryBackend && mediacodecEnc) return listOf("-vf", "format=nv12")
             // Tanpa scale tapi butuh download eksplisit (mis. encoder libx264).
             return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
         }
@@ -204,8 +251,15 @@ object RelayEngine {
         // di 1080p menghabiskan banyak CPU dan membuat encode tertinggal.
         // Dengan hwaccel, frame datang sebagai mediacodec — format=yuv420p
         // memaksakan download ke software frame untuk filter/encoder.
-        val vf = "scale=$w:$h:flags=bilinear,setsar=1" +
-            if (hwaccel) ",format=yuv420p" else ""
+        // Backend binary memakai lanczos persis script aslinya, dan NV12
+        // eksplisit untuk encoder mediacodec-nya (anti rainbow).
+        val flags = if (binaryBackend) "lanczos" else "bilinear"
+        val conv = when {
+            binaryBackend && mediacodecEnc -> ",format=nv12"
+            hwaccel -> ",format=yuv420p"
+            else -> ""
+        }
+        val vf = "scale=$w:$h:flags=$flags,setsar=1" + conv
         return listOf("-vf", vf, "-s", "${w}x$h")
     }
 
@@ -217,11 +271,14 @@ object RelayEngine {
         val keyint = cfg.fps * 2
         val bufSize = cfg.bitrate * 2
         val fpsFlag = listOf("-fps_mode", "cfr")
-        val useHwaccel = cfg.hwaccel && cfg.mode == "encode"
+        // Flag -hwaccel hanya untuk backend FFmpegKit; binary standalone memakai
+        // jalur mediacodec bawaannya sendiri seperti script asli (tanpa flag).
+        val binaryBackend = isBinaryBackend(cfg)
+        val useHwaccel = cfg.hwaccel && cfg.mode == "encode" && !binaryBackend
 
         val encodeArgs: List<String> = when {
             cfg.mode == "copy" -> listOf("-c:v", "copy", "-c:a", "copy")
-            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel, true) + listOf(
+            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel, true, binaryBackend) + listOf(
                 "-c:v", "h264_mediacodec",
                 "-b:v", "${cfg.bitrate}k",
                 "-maxrate", "${cfg.bitrate}k",
@@ -229,7 +286,7 @@ object RelayEngine {
                 "-g", keyint.toString(),
                 "-r", cfg.fps.toString(),
             ) + fpsFlag + listOf("-c:a", "copy")
-            else -> vfArgs(cfg.scale, useHwaccel, false) + listOf(
+            else -> vfArgs(cfg.scale, useHwaccel, false, binaryBackend) + listOf(
                 "-c:v", "libx264",
                 "-preset", cfg.preset,
                 "-tune", "zerolatency",
@@ -262,7 +319,6 @@ object RelayEngine {
             listOf(
                 "-f", "flv",
                 "-listen", "1",
-                "-thread_queue_size", "1024",
                 "-i", "rtmp://0.0.0.0:${cfg.localPort}/live/${cfg.localKey}",
                 "-map", "0:v",
                 "-map", "0:a",

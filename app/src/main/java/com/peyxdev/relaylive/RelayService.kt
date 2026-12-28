@@ -170,11 +170,139 @@ class RelayService : Service() {
         RelayState.startedAt = System.currentTimeMillis()
         acquireLocks()
         updateNotif("Relay berjalan — menunggu PC")
-        loopThread = thread(name = "relay-loop") { runLoop() }
+        if (RelayEngine.isBinaryBackend(cfg0)) {
+            startTermuxRelay(cfg0)
+        } else {
+            loopThread = thread(name = "relay-loop") { runLoop() }
+        }
+    }
+
+    // ------------------------------------------------------- backend Termux
+    // Binary ffmpeg (build Android/Termux) ditanam di APK (jniLibs) dan
+    // dijalankan sebagai proses native langsung — pipeline mediacodec yang
+    // sama seperti relay.sh manual di Termux, tanpa aplikasi Termux.
+    // Binary diambil lewat scripts/download-termux-ffmpeg.py.
+
+    @Volatile private var termuxProcess: Process? = null
+
+    private fun startTermuxRelay(cfg: RelayConfig) {
+        val activeEnc = RelayEngine.activeEncoder(cfg)
+        RelayState.activeEncoder = activeEnc
+        RelayState.statsLine = "Binary ffmpeg standalone — menunggu PC"
+        val ip = RelayEngine.getHpIp()
+        RelayState.addLog("Relay dijalankan via binary ffmpeg standalone (di dalam aplikasi).")
+        RelayState.addLog("Server PC : ${cfg.pcUrl(ip)}")
+        RelayState.addLog("Status    : ${RelayEngine.infoLine(cfg, activeEnc)}")
+        RelayState.addLog("Tujuan    : ${cfg.urls.size} platform")
+        updateNotif("Relay binary berjalan — menunggu PC")
+        loopThread = thread(name = "relay-termux") { runTermuxLoop() }
+    }
+
+    private fun runTermuxLoop() {
+        val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
+        // Binary dinamai .so agar ikut ter-package AGP ke nativeLibraryDir.
+        val ffmpegFile = java.io.File(applicationInfo.nativeLibraryDir, "libtermuxffmpeg.so")
+        while (loopRunning) {
+            val cfg = loadConfig(prefs)
+            if (cfg.urls.isEmpty()) {
+                RelayState.addLog("[!] Belum ada URL RTMP tujuan. Tambahkan dulu lewat menu TUJUAN.")
+                break
+            }
+            val activeEnc = RelayEngine.activeEncoder(cfg)
+            RelayState.activeEncoder = activeEnc
+            RelayState.waitingForPc = true
+            RelayState.statsLine = ""
+            if (!ffmpegFile.exists()) {
+                RelayState.addLog(
+                    "Binary ffmpeg tidak ditemukan di APK (nativeLibraryDir). " +
+                        "Jalankan scripts/download-termux-ffmpeg.py lalu build ulang."
+                )
+                break
+            }
+            val pb = ProcessBuilder(
+                listOf(ffmpegFile.absolutePath) +
+                    RelayEngine.buildArgs(cfg, activeEnc).toList()
+            )
+            pb.redirectErrorStream(true)
+            pb.directory(cacheDir)
+            val env = pb.environment()
+            val libDir = applicationInfo.nativeLibraryDir
+            env["LD_LIBRARY_PATH"] = libDir + ":" + (env["LD_LIBRARY_PATH"] ?: "")
+            env["PATH"] = libDir + ":/system/bin:/system/xbin"
+            env["HOME"] = filesDir.absolutePath
+            val proc = try {
+                pb.start()
+            } catch (e: Throwable) {
+                RelayState.addLog("Gagal menjalankan ffmpeg binary: ${e.message}")
+                break
+            }
+            termuxProcess = proc
+            RelayState.addLog("Menunggu koneksi dari PC...")
+            try {
+                proc.inputStream.bufferedReader().forEachLine { line ->
+                    if (line.startsWith("frame=")) {
+                        val frameM = Regex("""frame=\s*(\d+)""").find(line)
+                        val fpsM = Regex("""fps=\s*([0-9.]+)""").find(line)
+                        val speedM = Regex("""speed=\s*([0-9.]+)x""").find(line)
+                        if (frameM != null) {
+                            RelayState.waitingForPc = false
+                            RelayState.statsLine =
+                                "Frame ${frameM.groupValues[1]} · " +
+                                    "${fpsM?.groupValues?.get(1) ?: "?"} fps · " +
+                                    "${speedM?.groupValues?.get(1) ?: "?"}x · Binary"
+                        }
+                    } else {
+                        RelayState.addLog(line)
+                    }
+                }
+            } catch (e: Throwable) {
+                if (loopRunning) RelayState.addLog("Baca log ffmpeg gagal: ${e.message}")
+            }
+            val code = try {
+                proc.waitFor()
+            } catch (e: InterruptedException) {
+                proc.destroy()
+                break
+            }
+            termuxProcess = null
+            RelayState.waitingForPc = true
+            if (!loopRunning) break
+            RelayState.addLog("[!] ffmpeg binary berhenti (kode $code), ulang 3 detik...")
+            try {
+                Thread.sleep(3000)
+            } catch (e: InterruptedException) {
+                break
+            }
+        }
+        loopRunning = false
+        RelayState.running = false
+        RelayState.waitingForPc = true
+        termuxProcess = null
+        releaseLocks()
+        updateNotif("Relay berhenti — kontrol siap")
+    }
+
+    private fun stopTermuxRelay(cfg: RelayConfig) {
+        try {
+            termuxProcess?.destroy()
+        } catch (e: Throwable) {
+        }
+        RelayState.addLog("Relay binary standalone dihentikan.")
+        loopRunning = false
+        RelayState.running = false
+        RelayState.waitingForPc = true
+        RelayState.statsLine = ""
+        releaseLocks()
+        updateNotif("Relay berhenti — kontrol siap")
     }
 
     @Synchronized
     private fun stopLoop() {
+        val prefs0 = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
+        if (RelayEngine.isBinaryBackend(loadConfig(prefs0)) && loopRunning) {
+            stopTermuxRelay(loadConfig(prefs0))
+            return
+        }
         if (!loopRunning) {
             RelayState.running = false
             return
@@ -346,7 +474,7 @@ class RelayService : Service() {
                 path == "/status.json" -> respondJson(client, statusJson())
                 path == "/log.txt" -> respond(
                     client, 200, "text/plain; charset=utf-8",
-                    RelayState.logs.value.joinToString("\n")
+                    RelayState.logs.value.joinToString("\n") { it.text }
                 )
                 path == "/start" && method == "POST" -> {
                     startLoop()
@@ -407,6 +535,9 @@ class RelayService : Service() {
                     params["hwaccel"]?.let {
                         cfg = cfg.copy(hwaccel = it.lowercase() in listOf("1", "true", "on", "yes"))
                     }
+                    params["backend"]?.let {
+                        cfg = cfg.copy(backend = normalizeBackend(it))
+                    }
                     saveConfig(prefs, cfg)
                     RelayState.addLog("Setting diubah (HTTP): $params")
                     respondJson(client, statusJson())
@@ -445,6 +576,7 @@ class RelayService : Service() {
             "\"has_mediacodec\":${RelayState.hasMediacodec}," +
             "\"has_libx264\":${RelayState.hasLibx264}," +
             "\"hwaccel\":${cfg.hwaccel}," +
+            "\"backend\":\"${cfg.backend}\"," +
             "\"mode\":\"${cfg.mode}\"," +
             "\"scale\":\"${cfg.scale}\"," +
             "\"fps\":${cfg.fps}," +
@@ -472,7 +604,7 @@ class RelayService : Service() {
             "BERHENTI"
         }
         val logs = RelayState.logs.value.takeLast(80)
-            .joinToString("\n") { it.replace("&", "&amp;").replace("<", "&lt;") }
+            .joinToString("\n") { it.text.replace("&", "&amp;").replace("<", "&lt;") }
         return """
             <!doctype html><html><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">

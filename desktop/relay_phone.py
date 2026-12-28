@@ -140,6 +140,8 @@ def main():
     es = sub.add_parser("engine-start")
     es.add_argument("--mode", default="relay", choices=["relay", "direct"])
     es.add_argument("--bitrate", default="4000")
+    es.add_argument("--width", default="", help="lebar output engine (kosong=default server, 0=profil asli)")
+    es.add_argument("--height", default="", help="tinggi output engine")
     sub.add_parser("engine-stop")
     sub.add_parser("clear")
     sub.add_parser("log")
@@ -153,7 +155,12 @@ def main():
         show_engine(json.loads(engine_call("/status")))
         return
     if args.cmd == "engine-start":
-        q = urllib.parse.urlencode({"mode": args.mode, "bitrate": args.bitrate})
+        params = {"mode": args.mode, "bitrate": args.bitrate}
+        if args.width:
+            params["width"] = args.width
+        if args.height:
+            params["height"] = args.height
+        q = urllib.parse.urlencode(params)
         print(engine_call(f"/start?{q}", "POST"))
         time.sleep(1)
         show_engine(json.loads(engine_call("/status")))

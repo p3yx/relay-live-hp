@@ -8,7 +8,7 @@ Aplikasi Android native yang menjadi **relay live PC → HP → platform**, peng
 
 ```
 PC (obs_engine.py / libobs, tanpa membuka OBS)
-  -- stream ringan (ultrafast) -->  HP: Relay Live HP (native, FFmpegKit)
+  -- stream ringan (ultrafast) -->  HP: Relay Live HP (binary ffmpeg standalone / FFmpegKit)
   -- RTMP tee multi-tujuan -->  TikTok / YouTube / Shopee / Twitch / ...
 ```
 
@@ -24,7 +24,7 @@ PC (obs_engine.py / libobs, tanpa membuka OBS)
 - Foreground service + wake-lock/Wi-Fi lock selama relay berjalan; loop otomatis menyambung ulang.
 - Server kontrol HTTP di HP port **8768**: halaman status di browser, `GET /status.json`, `GET /log.txt`, `POST /start`, `POST /stop`, `POST /add?url=...`, `POST /remove?url=...`, `POST /clear`, `POST /config?scale=720v&fps=30&bitrate=3500&encoder=auto...`.
 
-Aplikasi: `com.peyxdev.relaylive` — proyek di `app/` (Kotlin + Jetpack Compose + FFmpegKit `ffmpeg-kit-full-gpl 7.1.6`).
+Aplikasi: `com.peyxdev.relaylive` — proyek di `app/` (Kotlin + Jetpack Compose). Relay punya dua backend yang bisa dipilih di Setting: **BINARY** (binary ffmpeg Android standalone yang ditanam di APK lewat `scripts/download-termux-ffmpeg.py` — pipeline mediacodec yang sama seperti script Termux, tanpa aplikasi Termux) dan **FFmpegKit** (`ffmpeg-kit-full-gpl 7.1.6` + `smart-exception-java`).
 
 ## Script desktop (`desktop/`)
 

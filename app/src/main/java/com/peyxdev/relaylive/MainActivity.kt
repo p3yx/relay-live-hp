@@ -334,7 +334,12 @@ fun AppScreen(activity: MainActivity) {
                     engineRunning = engineRunning,
                     enginePid = enginePid,
                     onEngineStartRelay = {
-                        engineAction("/start?mode=relay&bitrate=4000", "Engine PC dijalankan — encode di HP")
+                        val w = if (RelayEngine.isBinaryBackend(cfg)) "0" else "720"
+                        val h = if (w == "0") "0" else "1280"
+                        engineAction(
+                            "/start?mode=relay&bitrate=4000&width=$w&height=$h",
+                            "Engine PC dijalankan — encode di HP",
+                        )
                     },
                     onEngineStop = { engineAction("/stop", "Engine PC dihentikan") },
                 ) { tick++ }
@@ -379,7 +384,7 @@ private fun RelayTab(
     activity: MainActivity,
     cfg: RelayConfig,
     ip: String,
-    logs: List<String>,
+    logs: List<LogEntry>,
     running: Boolean,
     waiting: Boolean,
     engineBase: String,
@@ -719,46 +724,118 @@ private fun RelayTab(
         }
         Spacer(Modifier.height(16.dp))
 
-        // Log
+        // Log berwarna per level dengan filter
+        var logFilter by remember { mutableStateOf("ALL") }
+        val errCount = logs.count { it.level == LogLevel.ERROR || it.level == LogLevel.WARN }
+        val streamCount = logs.count { it.level == LogLevel.STREAM }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("LOG", color = LIME, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-            Text("Bersihkan", color = MUTED, fontSize = 11.sp,
+                letterSpacing = 1.sp)
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(SURFACE2)
+                    .border(1.dp, BORDER, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("${logs.size}", color = MUTED, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Bersihkan", color = MUTED, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(SURFACE2)
+                    .border(1.dp, BORDER, RoundedCornerShape(999.dp))
                     .clickable { RelayState.clearLog() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LogFilterChip("Semua", logFilter == "ALL") { logFilter = "ALL" }
+            LogFilterChip("Masalah · $errCount", logFilter == "ERR") { logFilter = "ERR" }
+            LogFilterChip("Stream · $streamCount", logFilter == "STREAM") { logFilter = "STREAM" }
+        }
+        Spacer(Modifier.height(8.dp))
         Card(
-            colors = CardDefaults.cardColors(containerColor = SURFACE),
+            colors = CardDefaults.cardColors(containerColor = hex("#0D1219")),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
                 .border(1.dp, BORDER, RoundedCornerShape(18.dp)),
         ) {
             val logScroll = rememberScrollState()
-            LaunchedEffect(logs.size) {
+            LaunchedEffect(logs.size, logFilter) {
                 delay(80)
                 if (logScroll.maxValue > 0) logScroll.scrollTo(logScroll.maxValue)
             }
             Column(
-                Modifier.fillMaxWidth().height(220.dp)
+                Modifier.fillMaxWidth().height(230.dp)
                     .verticalScroll(logScroll)
-                    .padding(12.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                val show = logs.takeLast(200)
+                val filtered = when (logFilter) {
+                    "ERR" -> logs.filter {
+                        it.level == LogLevel.ERROR || it.level == LogLevel.WARN
+                    }
+                    "STREAM" -> logs.filter { it.level == LogLevel.STREAM }
+                    else -> logs
+                }
+                val show = filtered.takeLast(200)
                 if (show.isEmpty()) {
-                    Text("Log kosong. Mulai relay untuk melihat Input #0 / Output #0.",
-                        color = MUTED, fontSize = 11.sp)
+                    Text(
+                        if (logs.isEmpty()) "Log kosong. Mulai relay untuk melihat Input #0 / Output #0."
+                        else "Tidak ada log pada filter ini.",
+                        color = MUTED, fontSize = 11.sp,
+                    )
                 } else {
-                    for (line in show) {
-                        Text(line, color = MUTED, fontSize = 10.5.sp,
-                            fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
+                    for (entry in show) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier.padding(top = 5.dp).size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(logLevelColor(entry.level))
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                entry.text,
+                                color = logLevelColor(entry.level),
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 15.sp,
+                                fontWeight = if (entry.level == LogLevel.ERROR ||
+                                    entry.level == LogLevel.STREAM
+                                ) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
     }
+}
+
+private fun logLevelColor(level: LogLevel): Color = when (level) {
+    LogLevel.ERROR -> hex("#FF6B61")
+    LogLevel.WARN -> hex("#FFB84D")
+    LogLevel.OK -> GREEN
+    LogLevel.STREAM -> TEXT
+    LogLevel.INFO -> hex("#9AA5B5")
+}
+
+@Composable
+private fun LogFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Color.White else MUTED,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.5.sp,
+        modifier = Modifier.clip(RoundedCornerShape(999.dp))
+            .background(if (selected) RED else SURFACE2)
+            .border(1.dp, if (selected) RED else BORDER, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -972,6 +1049,21 @@ private fun SettingTab(
         Spacer(Modifier.height(14.dp))
 
         SettingCard("Mode & Encoder") {
+            FieldLabel("ENGINE RELAY")
+            ChipRow(
+                listOf(
+                    "binary" to "BINARY — standalone (1080p halus)",
+                    "ffmpegkit" to "FFmpegKit (bawaan)",
+                ),
+                cfg.backend,
+            ) { onChange(cfg.copy(backend = it)) }
+            Text(
+                "BINARY menjalankan binary ffmpeg (build Android) yang ditanam di aplikasi — " +
+                    "standalone, tanpa aplikasi Termux. Pipeline sama seperti script Termux.",
+                color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
+                lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(14.dp))
             FieldLabel("MODE")
             ChipRow(
                 listOf("encode" to "ENCODE — ubah kualitas di HP", "copy" to "COPY — teruskan apa adanya"),
