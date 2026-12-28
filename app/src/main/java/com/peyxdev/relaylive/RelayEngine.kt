@@ -182,7 +182,7 @@ object RelayEngine {
             "[HP] Software Encode (libx264 / ${cfg.preset}) | ${cfg.scaleLabel()} | ${cfg.fps}fps @ ${cfg.bitrate}kbps"
     }
 
-    private fun vfArgs(scale: String, hwaccel: Boolean): List<String> {
+    private fun vfArgs(scale: String, hwaccel: Boolean, mediacodecEnc: Boolean): List<String> {
         val dim = when (scale) {
             "1080v" -> 1080 to 1920
             "1080h" -> 1920 to 1080
@@ -191,7 +191,11 @@ object RelayEngine {
             else -> null
         }
         if (dim == null) {
-            // Tanpa scale: hwaccel butuh konversi eksplisit ke yuv420p software.
+            // Tanpa scale + HW decode + encoder mediacodec: jalur surface-direct
+            // seperti Termux — frame tinggal di surface GPU, TANPA filter/format
+            // conversion sama sekali (zero-copy). Inilah jalur 1080p yang ringan.
+            if (hwaccel && mediacodecEnc) return emptyList()
+            // Tanpa scale tapi butuh download eksplisit (mis. encoder libx264).
             return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
         }
         val (w, h) = dim
@@ -217,7 +221,7 @@ object RelayEngine {
 
         val encodeArgs: List<String> = when {
             cfg.mode == "copy" -> listOf("-c:v", "copy", "-c:a", "copy")
-            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel) + listOf(
+            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel, true) + listOf(
                 "-c:v", "h264_mediacodec",
                 "-b:v", "${cfg.bitrate}k",
                 "-maxrate", "${cfg.bitrate}k",
@@ -225,7 +229,7 @@ object RelayEngine {
                 "-g", keyint.toString(),
                 "-r", cfg.fps.toString(),
             ) + fpsFlag + listOf("-c:a", "copy")
-            else -> vfArgs(cfg.scale, useHwaccel) + listOf(
+            else -> vfArgs(cfg.scale, useHwaccel, false) + listOf(
                 "-c:v", "libx264",
                 "-preset", cfg.preset,
                 "-tune", "zerolatency",
