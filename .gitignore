@@ -1,0 +1,23 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.iml
+
+# Release APK diunggah sebagai GitHub Release asset, bukan di-commit.
+*.apk
+*.aab
+
+# Keystore/signing tidak pernah ikut repo.
+*.keystore
+debug.keystore
+
+# Sisa runtime desktop.
+__pycache__/
+*.pyc
+engine.log
