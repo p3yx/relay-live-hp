@@ -23,25 +23,32 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Keystore TIDAK ikut repo. Set env RELAY_KEYSTORE ke file .keystore
-            // lokal, contoh (PowerShell):
-            //   $env:RELAY_KEYSTORE = "D:\path\debug.keystore"
-            val relKey = System.getenv("RELAY_KEYSTORE") ?: "debug.keystore"
-            storeFile = file(relKey)
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        // Keystore TIDAK ikut repo. Set env RELAY_KEYSTORE ke file .keystore
+        // lokal, contoh (PowerShell):
+        //   $env:RELAY_KEYSTORE = "D:\path\debug.keystore"
+        // Config release hanya dibuat bila file keystore-nya ada.
+        val relKey = System.getenv("RELAY_KEYSTORE") ?: "debug.keystore"
+        val relFile = file(relKey)
+        if (relFile.exists()) {
+            create("release") {
+                storeFile = relFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // Bila RELAY_KEYSTORE diset, debug ikut signing yang sama agar bisa
+            // menimpa release tanpa ganti tanda tangan; jika tidak, pakai
+            // signing debug bawaan AGP.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

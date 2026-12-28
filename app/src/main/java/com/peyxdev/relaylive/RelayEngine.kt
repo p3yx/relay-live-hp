@@ -187,8 +187,10 @@ object RelayEngine {
             "720h" -> 1280 to 720
             else -> return emptyList()
         }
-        // setsar=1 + -s membantu memastikan resolusi & rasio piksel terkunci
-        return listOf("-vf", "scale=$w:$h:flags=lanczos,setsar=1", "-s", "${w}x$h")
+        // setsar=1 + -s membantu memastikan resolusi & rasio piksel terkunci.
+        // Di HP pakai bilinear (bukan lanczos seperti script Termux): lanczos
+        // di 1080p menghabiskan banyak CPU dan membuat encode tertinggal.
+        return listOf("-vf", "scale=$w:$h:flags=bilinear,setsar=1", "-s", "${w}x$h")
     }
 
     /**
