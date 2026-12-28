@@ -404,6 +404,9 @@ class RelayService : Service() {
                     params["port"]?.toIntOrNull()?.let { if (it in 1024..65535) cfg = cfg.copy(localPort = it) }
                     params["key"]?.trim()?.takeIf { it.isNotEmpty() }?.let { cfg = cfg.copy(localKey = it) }
                     params["log"]?.let { if (it == "info" || it == "warning") cfg = cfg.copy(logMode = it) }
+                    params["hwaccel"]?.let {
+                        cfg = cfg.copy(hwaccel = it.lowercase() in listOf("1", "true", "on", "yes"))
+                    }
                     saveConfig(prefs, cfg)
                     RelayState.addLog("Setting diubah (HTTP): $params")
                     respondJson(client, statusJson())
@@ -441,6 +444,7 @@ class RelayService : Service() {
             "\"encoder_choice\":\"${cfg.encoder}\"," +
             "\"has_mediacodec\":${RelayState.hasMediacodec}," +
             "\"has_libx264\":${RelayState.hasLibx264}," +
+            "\"hwaccel\":${cfg.hwaccel}," +
             "\"mode\":\"${cfg.mode}\"," +
             "\"scale\":\"${cfg.scale}\"," +
             "\"fps\":${cfg.fps}," +

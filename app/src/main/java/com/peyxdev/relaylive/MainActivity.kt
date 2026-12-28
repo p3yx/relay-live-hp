@@ -988,6 +988,14 @@ private fun SettingTab(
                 }
                 Text("AUTO memakai mediacodec (hardware HP) jika tersedia.",
                     color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(14.dp))
+                FieldLabel("HW DECODE (MEDIACODEC)")
+                ChipRow(
+                    listOf("1" to "ON — decode hardware, lebih ringan", "0" to "OFF — decode software"),
+                    if (cfg.hwaccel) "1" else "0",
+                ) { onChange(cfg.copy(hwaccel = it == "1")) }
+                Text("ON meringankan CPU HP secara besar — disarankan ON.",
+                    color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             } else {
                 Spacer(Modifier.height(10.dp))
                 Text("COPY tidak mengubah resolusi, fps, maupun bitrate dari PC.",

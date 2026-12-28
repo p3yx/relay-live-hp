@@ -23,6 +23,7 @@ data class RelayConfig(
     val localPort: Int = 1935,
     val localKey: String = "tes",
     val logMode: String = "info",         // "info" | "warning"
+    val hwaccel: Boolean = false,         // decode hardware (mediacodec) bila encode
     val urls: List<String> = emptyList(),
 ) {
     fun pcUrl(ip: String) = "rtmp://$ip:$localPort/live/$localKey"
@@ -53,6 +54,7 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         localPort = prefs.getInt("port", 1935),
         localKey = prefs.getString("localKey", "tes") ?: "tes",
         logMode = prefs.getString("logMode", "info") ?: "info",
+        hwaccel = prefs.getBoolean("hwaccel", false),
         urls = urls.filter { it.isNotBlank() },
     )
 }
@@ -70,6 +72,7 @@ fun saveConfig(prefs: SharedPreferences, cfg: RelayConfig) {
         .putInt("port", cfg.localPort)
         .putString("localKey", cfg.localKey)
         .putString("logMode", cfg.logMode)
+        .putBoolean("hwaccel", cfg.hwaccel)
         .putString("urls", arr.toString())
         .apply()
 }
@@ -179,18 +182,27 @@ object RelayEngine {
             "[HP] Software Encode (libx264 / ${cfg.preset}) | ${cfg.scaleLabel()} | ${cfg.fps}fps @ ${cfg.bitrate}kbps"
     }
 
-    private fun vfArgs(scale: String): List<String> {
-        val (w, h) = when (scale) {
+    private fun vfArgs(scale: String, hwaccel: Boolean): List<String> {
+        val dim = when (scale) {
             "1080v" -> 1080 to 1920
             "1080h" -> 1920 to 1080
             "720v" -> 720 to 1280
             "720h" -> 1280 to 720
-            else -> return emptyList()
+            else -> null
         }
+        if (dim == null) {
+            // Tanpa scale: hwaccel butuh konversi eksplisit ke yuv420p software.
+            return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
+        }
+        val (w, h) = dim
         // setsar=1 + -s membantu memastikan resolusi & rasio piksel terkunci.
         // Di HP pakai bilinear (bukan lanczos seperti script Termux): lanczos
         // di 1080p menghabiskan banyak CPU dan membuat encode tertinggal.
-        return listOf("-vf", "scale=$w:$h:flags=bilinear,setsar=1", "-s", "${w}x$h")
+        // Dengan hwaccel, frame datang sebagai mediacodec — format=yuv420p
+        // memaksakan download ke software frame untuk filter/encoder.
+        val vf = "scale=$w:$h:flags=bilinear,setsar=1" +
+            if (hwaccel) ",format=yuv420p" else ""
+        return listOf("-vf", vf, "-s", "${w}x$h")
     }
 
     /**
@@ -201,10 +213,11 @@ object RelayEngine {
         val keyint = cfg.fps * 2
         val bufSize = cfg.bitrate * 2
         val fpsFlag = listOf("-fps_mode", "cfr")
+        val useHwaccel = cfg.hwaccel && cfg.mode == "encode"
 
         val encodeArgs: List<String> = when {
             cfg.mode == "copy" -> listOf("-c:v", "copy", "-c:a", "copy")
-            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale) + listOf(
+            activeEnc == "h264_mediacodec" -> vfArgs(cfg.scale, useHwaccel) + listOf(
                 "-c:v", "h264_mediacodec",
                 "-b:v", "${cfg.bitrate}k",
                 "-maxrate", "${cfg.bitrate}k",
@@ -212,7 +225,7 @@ object RelayEngine {
                 "-g", keyint.toString(),
                 "-r", cfg.fps.toString(),
             ) + fpsFlag + listOf("-c:a", "copy")
-            else -> vfArgs(cfg.scale) + listOf(
+            else -> vfArgs(cfg.scale, useHwaccel) + listOf(
                 "-c:v", "libx264",
                 "-preset", cfg.preset,
                 "-tune", "zerolatency",
@@ -236,14 +249,23 @@ object RelayEngine {
             "-loglevel", cfg.logMode,
             "-stats",
             "-fflags", "+genpts",
-            "-f", "flv",
-            "-listen", "1",
-            "-i", "rtmp://0.0.0.0:${cfg.localPort}/live/${cfg.localKey}",
-            "-map", "0:v",
-            "-map", "0:a",
+        )
+        if (useHwaccel) {
+            // Decode hardware: beban CPU turun besar, jalur mediacodec penuh.
+            args.addAll(listOf("-hwaccel", "mediacodec"))
+        }
+        args.addAll(
+            listOf(
+                "-f", "flv",
+                "-listen", "1",
+                "-thread_queue_size", "1024",
+                "-i", "rtmp://0.0.0.0:${cfg.localPort}/live/${cfg.localKey}",
+                "-map", "0:v",
+                "-map", "0:a",
+            )
         )
         args.addAll(encodeArgs)
-        args.addAll(listOf("-f", "tee", tujuan))
+        args.addAll(listOf("-max_muxing_queue_size", "1024", "-f", "tee", tujuan))
         return args.toTypedArray()
     }
 }
