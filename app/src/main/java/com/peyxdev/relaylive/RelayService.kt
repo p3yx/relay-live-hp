@@ -210,7 +210,8 @@ class RelayService : Service() {
             }
             val activeEnc = RelayEngine.activeEncoder(cfg)
             RelayState.activeEncoder = activeEnc
-            RelayState.waitingForPc = true
+            // WARNING: waitingForPc sudah di-set di startTermuxRelay/startLoop.
+            // Jangan di-set di sini agar tidak ter-reset setiap kali ffmpeg restart di while loop.
             RelayState.statsLine = ""
             if (!ffmpegFile.exists()) {
                 RelayState.addLog(
