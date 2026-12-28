@@ -958,7 +958,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
             if (cfg.activeUrls.isNotEmpty()) {
                 Text("Hapus semua", color = MUTED, fontSize = 11.sp,
                     modifier = Modifier.clickable {
-                        onChange(cfg.copy(urls = emptyList(), disabled = emptyList()))
+                        onChange(cfg.copy(disabled = emptyList()))
                     }
                         .padding(horizontal = 8.dp, vertical = 6.dp))
             }
@@ -1026,8 +1026,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                         Modifier.size(32.dp).clip(CircleShape).background(SURFACE2)
                             .clickable {
                                 onChange(cfg.copy(
-                                    urls = cfg.activeUrls.filterIndexed { i, _ -> i != index },
-                                    disabled = cfg.disabled.filter { it != url }
+                                    disabled = if (url in cfg.disabled) cfg.disabled.filter { it != url } else cfg.disabled + url
                                 ))
                             },
                         contentAlignment = Alignment.Center,
