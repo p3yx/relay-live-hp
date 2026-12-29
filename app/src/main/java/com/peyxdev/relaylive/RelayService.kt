@@ -51,14 +51,24 @@ class RelayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundNotif(if (RelayState.running) "Relay berjalan" else "Kontrol siap")
-        startHttpServerOnce()
         when (intent?.action) {
-            ACTION_START -> startLoop()
-            ACTION_STOP -> stopLoop()
+            ACTION_START -> {
+                startForegroundNotif("Relay mulai...")
+                startHttpServerOnce()
+                startLoop()
+            }
+            ACTION_STOP -> {
+                stopLoop()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             else -> {
-                // ACTION_CONTROL / restart sistem: cukup jaga HTTP kontrol.
-                if (loopRunning) startLoop()
+                // Jangan tampilkan notif saat app dibuka / kontrol saja.
+                startHttpServerOnce()
+                if (loopRunning) {
+                    startForegroundNotif("Relay berjalan")
+                    startLoop()
+                }
             }
         }
         return START_STICKY

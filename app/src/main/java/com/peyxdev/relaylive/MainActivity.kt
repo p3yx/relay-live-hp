@@ -102,15 +102,7 @@ class MainActivity : ComponentActivity() {
         ) {
             notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        // Hidupkan service kontrol (HTTP 8768) sejak aplikasi dibuka, agar
-        // relay bisa di-start/stop dari browser atau script desktop PC.
-        try {
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, RelayService::class.java).setAction(RelayService.ACTION_CONTROL),
-            )
-        } catch (e: Exception) {
-        }
+        // Service/notification hanya saat relay mulai (ACTION_START dari tombol MULAI).
         requestBatteryOptimizationExemption()
         setContent { AppScreen(this) }
     }
