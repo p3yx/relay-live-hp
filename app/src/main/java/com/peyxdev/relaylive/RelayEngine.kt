@@ -21,7 +21,7 @@ data class RelayConfig(
     val bitrate: Int = 6500,              // kbps
     val preset: String = "veryfast",      // veryfast | superfast | ultrafast
     val localPort: Int = 1935,
-    val localKey: String = "tes",
+    val localKey: String = "streampx",
     val logMode: String = "info",         // "info" | "warning"
     val hwaccel: Boolean = false,         // decode hardware (mediacodec) bila encode
     val backend: String = "binary",       // "binary" (standalone di APK) | "ffmpegkit"; "termux" lama dinormalisasi
@@ -79,7 +79,7 @@ fun loadConfig(prefs: SharedPreferences): RelayConfig {
         bitrate = prefs.getInt("bitrate", 6500),
         preset = prefs.getString("preset", "veryfast") ?: "veryfast",
         localPort = prefs.getInt("port", 1935),
-        localKey = prefs.getString("localKey", "tes") ?: "tes",
+        localKey = prefs.getString("localKey", "streampx") ?: "streampx",
         logMode = prefs.getString("logMode", "info") ?: "info",
         hwaccel = prefs.getBoolean("hwaccel", false),
         backend = normalizeBackend(prefs.getString("backend", null)),

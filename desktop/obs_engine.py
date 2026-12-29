@@ -296,7 +296,7 @@ def find_phone(wanted):
              "jalankan relay.sh di Termux dulu, atau isi HP_IP di live-hp.bat.")
 
 
-def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="tes"):
+def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="streampx"):
     def get(section, key_name, default):
         return ini.get(section, key_name, fallback=str(default))
 
@@ -367,7 +367,7 @@ def main():
                    help="kirim ke relay.sh di HP (IP dicari otomatis)")
     p.add_argument("--bitrate", type=int, default=4000,
                    help="bitrate kbps transport PC->HP (mode relay). Default 4000.")
-    p.add_argument("--key", default="tes",
+    p.add_argument("--key", default="streampx",
                    help="stream key RTMP lokal (harus sama dengan Local Key di app HP)")
     p.add_argument("--width", type=int, default=0,
                    help="override lebar output (0 = profil). Relay: 720 meringankan decode HP")

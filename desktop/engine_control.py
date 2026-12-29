@@ -55,7 +55,7 @@ def start_engine(params):
         mode = str(params.get("mode") or "relay")
         hp = str(params.get("hp") or "auto")
         bitrate = str(params.get("bitrate") or "4000")
-        key = str(params.get("key") or "tes")
+        key = str(params.get("key") or "streampx")
         cmd = [sys.executable, "-u", str(ENGINE)]
         test = params.get("test")
         if test:

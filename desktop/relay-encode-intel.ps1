@@ -1,7 +1,7 @@
 param(
   [string]$Hp = "192.168.0.232",
   [int]$Port = 1935,
-  [string]$Key = "tes",
+  [string]$Key = "streampx",
   [int]$BitrateK = 4000,
   [int]$Fps = 30,
   [int]$W = 1080,
