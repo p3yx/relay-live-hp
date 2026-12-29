@@ -356,15 +356,13 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="tes"):
                 "keyint_sec": 2,
             }
         else:
-            encoder = "obs_x264"
-            video_set = {
-                "bitrate": max(500, int(bitrate)),
-                "rate_control": "CBR",
-                "keyint_sec": 2,
-                "preset": "ultrafast" if int(bitrate) > 6000 else "veryfast",
-            }
-        print(f"[RELAY] PC transport-encode ringan: {encoder} {video_set['bitrate']}kbps "
-              f"(encode final di HP)")
+            sys.exit(
+                "[RELAY] Tidak ada encoder GPU yang tersedia (Intel QSV / NVENC / AMF tidak ditemukan). "
+                "CPU (x264) dimatikan sesuai kebijakan. Aktifkan iGPU Intel/NVENC/AMF yang didukung, "
+                "atau pasang driver/GPU yang kompatibel."
+            )
+        print(f"[RELAY] PC transport-encode GPU: {encoder} {video_set['bitrate']}kbps "
+              f"(encode final di HP, TANPA CPU/x264)")
 
     venc = obs.ptr("obs_video_encoder_create", encoder, "video", obs.data(video_set), None)
     aenc = obs.ptr("obs_audio_encoder_create", "ffmpeg_aac", "audio",
