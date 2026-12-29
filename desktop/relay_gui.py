@@ -582,8 +582,10 @@ class RelayGui(tk.Tk):
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
         tk.Label(rbody, text="Server kontrol dulu, baru engine.",
                  bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 12))
-        ttk.Button(rbody, text="Jalankan Engine Control", width=30,
-                   command=self._start_control_server).pack(fill="x", pady=(0, 8))
+        # Satu tombol toggle: server 8770 terjangkau (SIAP) = tombol Hentikan.
+        self.btn_control_toggle = ttk.Button(rbody, text="▶  Jalankan Engine Control",
+                                             width=30, command=self._toggle_control_server)
+        self.btn_control_toggle.pack(fill="x", pady=(0, 8))
         # Satu tombol toggle: label & aksi mengikuti status engine.
         self.btn_engine_toggle = ttk.Button(rbody, text="▶  Jalankan Engine",
                                             style="Accent.TButton", width=30,
@@ -856,6 +858,39 @@ class RelayGui(tk.Tk):
             self.after(0, lambda: done(result, err) if done else None)
         threading.Thread(target=worker, daemon=True).start()
 
+    def _toggle_control_server(self):
+        # Server terjangkau (status SIAP/berjalan) -> hentikan; selain itu jalankan.
+        if self.last_engine is not None:
+            self._stop_control_server()
+        else:
+            self._start_control_server()
+
+    def _stop_control_server(self):
+        def fn():
+            # 1) hentikan obs_engine lewat API, 2) matikan proses pendengar 8770.
+            try:
+                http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=6)
+            except Exception:
+                pass
+            if WIN:
+                try:
+                    out = subprocess.run(
+                        ["powershell", "-NoProfile", "-Command",
+                         "(Get-NetTCPConnection -State Listen -LocalPort "
+                         f"{ENGINE_PORT} -ErrorAction SilentlyContinue | "
+                         "Select-Object -ExpandProperty OwningProcess -Unique) -join ','"],
+                        capture_output=True, text=True, errors="ignore", timeout=20).stdout
+                    for pid in re.findall(r"\d+", out or ""):
+                        if int(pid) != os.getpid():
+                            subprocess.run(["taskkill", "/PID", pid, "/F"],
+                                           capture_output=True, timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            time.sleep(0.5)
+            return True
+        self._run_bg(fn, lambda r, e: self._set_msg(
+            "Engine Control dihentikan." if not e else f"Gagal menghentikan Engine Control: {e}"))
+
     def _start_control_server(self):
         def fn():
             try:
@@ -1115,6 +1150,14 @@ class RelayGui(tk.Tk):
         else:
             self.lbl_engine.configure(text="○ BERHENTI", fg=MUTED)
             self.det_engine.configure(text="obs_engine.py tidak berjalan")
+
+        # Tombol Engine Control: server terjangkau (SIAP) berarti tampil Hentikan.
+        if engine is None:
+            self.btn_control_toggle.configure(text="▶  Jalankan Engine Control",
+                                              style="Accent.TButton")
+        else:
+            self.btn_control_toggle.configure(text="■  Hentikan Engine Control",
+                                              style="TButton")
 
         # Tombol engine: satu tombol, label mengikuti status.
         if engine is not None and engine.get("running"):
