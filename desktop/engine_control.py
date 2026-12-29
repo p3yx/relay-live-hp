@@ -64,11 +64,9 @@ def start_engine(params):
             pass  # tanpa --hp: obs_engine memakai service/encoder profil OBS
         else:
             cmd += ["--hp", hp, "--bitrate", bitrate, "--key", key]
-            # Relay default: render/output 720p ke HP supaya decode software di
-            # HP realtime (1080p mentok ~25fps). HP upscale kembali ke 1080p.
-            # width=0 di parameter berarti ikuti profil (1080p penuh).
-            width = str(params.get("width", "720"))
-            height = str(params.get("height", "1280"))
+            # Ikuti setting OBS secara default. width/height hanya jika diberikan eksplisit.
+            width = str(params.get("width", "0"))
+            height = str(params.get("height", "0"))
             if width != "0" and height != "0":
                 cmd += ["--width", width, "--height", height]
         scene = params.get("scene")

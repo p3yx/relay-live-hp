@@ -111,7 +111,31 @@ class MainActivity : ComponentActivity() {
             )
         } catch (e: Exception) {
         }
+        requestBatteryOptimizationExemption()
         setContent { AppScreen(this) }
+    }
+
+    private fun requestBatteryOptimizationExemption() {
+        try {
+            val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("battery_prompt_done", false)) return
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                prefs.edit().putBoolean("battery_prompt_done", true).apply()
+                return
+            }
+            prefs.edit().putBoolean("battery_prompt_done", true).apply()
+            val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = android.net.Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            // Fallback: buka halaman pengaturan baterai umum
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
     }
 }
 
@@ -335,12 +359,10 @@ fun AppScreen(activity: MainActivity) {
                     engineRunning = engineRunning,
                     enginePid = enginePid,
                     onEngineStartRelay = {
-                        val w = if (RelayEngine.isBinaryBackend(cfg)) "0" else "720"
-                        val h = if (w == "0") "0" else "1280"
                         val hp = if (ip.isNotBlank() && ip != "IP_HP") "&hp=$ip" else ""
                         val key = java.net.URLEncoder.encode(cfg.localKey, "UTF-8")
                         engineAction(
-                            "/start?mode=relay&bitrate=4000&width=$w&height=$h&key=$key$hp",
+                            "/start?mode=relay&bitrate=4000&width=0&height=0&key=$key$hp",
                             "Engine PC dijalankan — encode di HP",
                         )
                     },
@@ -1054,6 +1076,7 @@ private fun SettingTab(
     var portText by remember(cfg.localPort) { mutableStateOf(cfg.localPort.toString()) }
     var keyText by remember(cfg.localKey) { mutableStateOf(cfg.localKey) }
     var engineBaseText by remember(engineBase) { mutableStateOf(engineBase) }
+    val isGpuEncoder = RelayEngine.activeEncoder(cfg) == "h264_mediacodec"
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -1149,32 +1172,36 @@ private fun SettingTab(
                 Text("4500 untuk 720p60 · 6500–8000 untuk 1080p60.",
                     color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
-                FieldLabel("PRESET CPU — KHUSUS LIBX264")
+                FieldLabel("PRESET CPU - KHUSUS LIBX264")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("veryfast · jernih", cfg.preset == "veryfast") { onChange(cfg.copy(preset = "veryfast")) }
-                    Chip("superfast · seimbang", cfg.preset == "superfast") { onChange(cfg.copy(preset = "superfast")) }
-                    Chip("ultrafast · ringan", cfg.preset == "ultrafast") { onChange(cfg.copy(preset = "ultrafast")) }
+                    Chip("fast", cfg.preset == "fast") { onChange(cfg.copy(preset = "fast")) }
+                    Chip("faster", cfg.preset == "faster") { onChange(cfg.copy(preset = "faster")) }
+                    Chip("veryfast - jernih", cfg.preset == "veryfast") { onChange(cfg.copy(preset = "veryfast")) }
+                    Chip("superfast - seimbang", cfg.preset == "superfast") { onChange(cfg.copy(preset = "superfast")) }
+                    Chip("ultrafast - ringan", cfg.preset == "ultrafast") { onChange(cfg.copy(preset = "ultrafast")) }
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(14.dp))
-        SettingCard("Filter Video") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("Lanczos", cfg.filter == "lanczos") { onChange(cfg.copy(filter = "lanczos")) }
-                Chip("Bilinear", cfg.filter == "bilinear") { onChange(cfg.copy(filter = "bilinear")) }
-                Chip("Off", cfg.filter == "off") { onChange(cfg.copy(filter = "off")) }
+        if (!isGpuEncoder) {
+            SettingCard("Filter Video") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Lanczos", cfg.filter == "lanczos") { onChange(cfg.copy(filter = "lanczos")) }
+                    Chip("Bilinear", cfg.filter == "bilinear") { onChange(cfg.copy(filter = "bilinear")) }
+                    Chip("Off", cfg.filter == "off") { onChange(cfg.copy(filter = "off")) }
+                }
+                Text("Lanczos: sharp tapi CPU lebih",
+                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("Bilinear: seimbang (default)",
+                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("Off: tanpa filter scaler",
+                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
             }
-            Text("Lanczos: sharp tapi CPU lebih",
-                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-            Text("Bilinear: seimbang (default)",
-                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-            Text("Off: tanpa filter scaler",
-                color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
 
         SettingCard("Koneksi PC → HP") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
