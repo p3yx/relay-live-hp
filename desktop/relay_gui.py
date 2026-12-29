@@ -584,10 +584,11 @@ class RelayGui(tk.Tk):
                  bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 12))
         ttk.Button(rbody, text="Jalankan Engine Control", width=30,
                    command=self._start_control_server).pack(fill="x", pady=(0, 8))
-        ttk.Button(rbody, text="▶  Jalankan Engine", style="Accent.TButton",
-                   width=30, command=self._start_engine).pack(fill="x", pady=(0, 8))
-        ttk.Button(rbody, text="■  Hentikan Engine", width=30,
-                   command=self._stop_engine).pack(fill="x", pady=(0, 16))
+        # Satu tombol toggle: label & aksi mengikuti status engine.
+        self.btn_engine_toggle = ttk.Button(rbody, text="▶  Jalankan Engine",
+                                            style="Accent.TButton", width=30,
+                                            command=self._toggle_engine)
+        self.btn_engine_toggle.pack(fill="x", pady=(0, 16))
         ttk.Button(rbody, text="Buka status engine (browser)", width=30,
                    command=lambda: self._open_url(f"http://127.0.0.1:{ENGINE_PORT}/status")
                    ).pack(fill="x", pady=(0, 8))
@@ -637,10 +638,12 @@ class RelayGui(tk.Tk):
 
         btns = tk.Frame(body, bg=SURFACE)
         btns.pack(fill="x", pady=(0, 14))
-        ttk.Button(btns, text="▶  Mulai Relay di HP", style="Accent.TButton",
-                   command=self._phone_start).pack(side="left", padx=(0, 8))
-        ttk.Button(btns, text="■  Hentikan Relay", command=self._phone_stop).pack(side="left")
-        ttk.Button(btns, text="Salin URL PC", command=self._copy_pc_url).pack(side="left", padx=(8, 0))
+        # Satu tombol toggle: label & aksi mengikuti status relay HP.
+        self.btn_relay_toggle = ttk.Button(btns, text="▶  Mulai Relay di HP",
+                                           style="Accent.TButton",
+                                           command=self._toggle_relay)
+        self.btn_relay_toggle.pack(side="left", padx=(0, 8))
+        ttk.Button(btns, text="Salin URL PC", command=self._copy_pc_url).pack(side="left")
 
         tk.Label(body, text="Setting encode HP", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(4, 6))
@@ -907,6 +910,19 @@ class RelayGui(tk.Tk):
         self._run_bg(fn, lambda r, e: self._set_msg(
             "Engine dihentikan." if not e else f"Gagal menghentikan engine: {e}"))
 
+    def _toggle_engine(self):
+        # Aksi mengikuti status terakhir dari polling.
+        if self.last_engine and self.last_engine.get("running"):
+            self._stop_engine()
+        else:
+            self._start_engine()
+
+    def _toggle_relay(self):
+        if self.last_phone and self.last_phone.get("running"):
+            self._phone_stop()
+        else:
+            self._phone_start()
+
     def _phone_start(self):
         ip = self._known_phone_ip()
         if not ip:
@@ -1100,9 +1116,16 @@ class RelayGui(tk.Tk):
             self.lbl_engine.configure(text="○ BERHENTI", fg=MUTED)
             self.det_engine.configure(text="obs_engine.py tidak berjalan")
 
+        # Tombol engine: satu tombol, label mengikuti status.
+        if engine is not None and engine.get("running"):
+            self.btn_engine_toggle.configure(text="■  Hentikan Engine", style="TButton")
+        else:
+            self.btn_engine_toggle.configure(text="▶  Jalankan Engine", style="Accent.TButton")
+
         if phone is None:
             self.lbl_relay.configure(text="✕ HP TIDAK TERJANGKAU", fg=RED)
             self.det_relay.configure(text="Cek IP HP / satu jaringan WiFi")
+            self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP", style="Accent.TButton")
         else:
             if phone.get("running") and not phone.get("waiting_for_pc"):
                 txt = f"● LIVE · {phone.get('stats') or 'terhubung PC'}"
@@ -1114,6 +1137,11 @@ class RelayGui(tk.Tk):
                 txt = "○ BERHENTI"
                 color = MUTED
             self.lbl_relay.configure(text=txt, fg=color)
+            # Tombol relay: satu tombol, label mengikuti status.
+            if phone.get("running"):
+                self.btn_relay_toggle.configure(text="■  Hentikan Relay", style="TButton")
+            else:
+                self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP", style="Accent.TButton")
             self.det_relay.configure(
                 text=f"{phone.get('encoder') or '—'} · {phone.get('bitrate') or '—'} kbps · "
                      f"{len(phone.get('destinations') or [])} tujuan")

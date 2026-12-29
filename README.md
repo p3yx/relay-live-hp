@@ -74,9 +74,9 @@ Jalankan **`RelayLiveHP.exe`** (dari Releases), atau `desktop\RelayLiveGUI.bat` 
 2. **Buka panel** — dobel-klik `RelayLiveHP.exe`, klik **Yes** pada UAC Administrator. Kartu status di atas menunjukkan Engine Control (8770), Engine OBS, dan Relay HP (8768), terupdate otomatis.
 3. **Tab Relay HP → Deteksi HP** (atau isi IP HP manual). URL PC tampil setelah HP terjangkau. Atur encoder/scale/fps/bitrate/preset bila perlu, lalu **Terapkan Setting ke HP**. Tambah/hapus tujuan RTMP bisa juga dari sini.
 4. **Tab Engine PC** — pilih mode `Relay ke HP` (encode final di HP) atau `Direct ke platform` (profil OBS). Scene/profile/collection OBS dibaca otomatis (kosongkan = default OBS). Stream key lokal default `streampx` (harus sama dengan HP).
-5. **Jalankan Engine Control**, lalu **Jalankan Engine**. Engine otomatis menyalakan relay di HP; bila perlu tekan juga **Mulai Relay di HP** di tab Relay HP.
+5. **Jalankan Engine Control**, lalu **Jalankan Engine**. Engine otomatis menyalakan relay di HP; bila perlu tekan juga tombol relay di tab Relay HP. Tombol Start/Stop engine dan relay masing-masing satu tombol toggle yang labelnya mengikuti status (▶ Jalankan/Mulai ↔ ■ Hentikan).
 6. **Pantau** — kartu status berubah menjadi LIVE saat stream PC masuk; tab **Detail HP & PC** menampilkan model/Android/baterai/respon HP (via ADB), encoder & output HP, uptime, serta PID/mode/scene engine. Tab **Log** untuk log engine & relay.
-7. **Berhenti** — tekan **Hentikan Engine** di panel, lalu **Hentikan Relay** di tab Relay HP (atau tombol STOP di aplikasi HP).
+7. **Berhenti** — tombol toggle yang sama berubah jadi **Hentikan Engine** / **Hentikan Relay** saat berjalan; tekan untuk berhenti (atau tombol STOP di aplikasi HP).
 
 Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Setting encode tetap mengikuti OBS — panel hanya mengatur tujuan/routing dan setting encode di HP.
 
