@@ -186,7 +186,7 @@ private fun platformOf(url: String): String {
     return when {
         "youtube.com" in u || "youtu.be" in u || "yt.be" in u -> "YouTube"
         "tiktok" in u -> "TikTok"
-        "twitch.tv" in u || "live-video.net" in u || "ttvnw" in u || "jtvnw" in u -> "Twitch"
+        "twitch" in u || "live-video.net" in u || "ttvnw" in u || "jtvnw" in u -> "Twitch"
         "kick.com" in u || "kick.stre" in u -> "Kick"
         "facebook.com" in u || "fbcdn" in u || "fb.gg" in u -> "Facebook"
         "shopee" in u -> "Shopee"
