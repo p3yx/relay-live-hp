@@ -191,7 +191,57 @@ private fun platformOf(url: String): String {
         "facebook.com" in u || "fbcdn" in u -> "Facebook"
         "shopee" in u -> "Shopee"
         "bigo" in u -> "Bigo"
+        "restream" in u -> "Restream"
         else -> "RTMP"
+    }
+}
+
+@Composable
+private fun PlatformIcon(url: String, size: Int = 30) {
+    val p = platformOf(url)
+    val bg = when (p) {
+        "YouTube" -> Color(0xFFFF0000)
+        "TikTok" -> Color(0xFF111111)
+        "Twitch" -> Color(0xFF9146FF)
+        "Kick" -> Color(0xFF53FC18)
+        "Facebook" -> Color(0xFF1877F2)
+        "Shopee" -> Color(0xFFEE4D2D)
+        "Bigo" -> Color(0xFF00C8FF)
+        "Restream" -> Color(0xFF286FFF)
+        else -> RED
+    }
+    val fg = when (p) {
+        "Kick" -> Color(0xFF111111)
+        else -> Color.White
+    }
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape(9.dp)).background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (p) {
+            "YouTube" -> {
+                // play triangle
+                androidx.compose.foundation.Canvas(modifier = Modifier.size((size * 0.45f).dp)) {
+                    val w = this.size.width
+                    val h = this.size.height
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * 0.15f, h * 0.1f)
+                        lineTo(w * 0.9f, h * 0.5f)
+                        lineTo(w * 0.15f, h * 0.9f)
+                        close()
+                    }
+                    drawPath(path, color = Color.White)
+                }
+            }
+            "TikTok" -> Text("♪", color = Color(0xFF00F2EA), fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            "Twitch" -> Text("◈", color = Color.White, fontSize = (size * 0.5f).sp, fontWeight = FontWeight.Bold)
+            "Kick" -> Text("K", color = fg, fontSize = (size * 0.52f).sp, fontWeight = FontWeight.ExtraBold)
+            "Facebook" -> Text("f", color = Color.White, fontSize = (size * 0.6f).sp, fontWeight = FontWeight.Bold)
+            "Shopee" -> Text("S", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            "Bigo" -> Text("B", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            "Restream" -> Text("R", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            else -> Text("RT", color = Color.White, fontSize = (size * 0.38f).sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1020,13 +1070,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                     Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(RED),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("${index + 1}", color = Color.White, fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold)
-                    }
+                    PlatformIcon(url, size = 34)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(platformOf(url).uppercase(), color = LIME, fontSize = 9.sp,
