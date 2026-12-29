@@ -461,6 +461,80 @@ private fun SegmentTab(label: String, active: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
+private fun NetworkSpeedCard() {
+    var downBps by remember { mutableStateOf(0L) }
+    var upBps by remember { mutableStateOf(0L) }
+    var lastRx by remember { mutableStateOf(android.net.TrafficStats.getTotalRxBytes()) }
+    var lastTx by remember { mutableStateOf(android.net.TrafficStats.getTotalTxBytes()) }
+    var lastTime by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            val now = System.currentTimeMillis()
+            val rx = android.net.TrafficStats.getTotalRxBytes()
+            val tx = android.net.TrafficStats.getTotalTxBytes()
+            val dt = (now - lastTime).coerceAtLeast(1L)
+            if (rx >= 0 && lastRx >= 0) downBps = ((rx - lastRx) * 1000L / dt).coerceAtLeast(0L)
+            if (tx >= 0 && lastTx >= 0) upBps = ((tx - lastTx) * 1000L / dt).coerceAtLeast(0L)
+            lastRx = rx; lastTx = tx; lastTime = now
+        }
+    }
+
+    fun fmt(bps: Long): String {
+        val kb = bps / 1024.0
+        val mb = kb / 1024.0
+        return when {
+            mb >= 1.0 -> String.format(java.util.Locale.US, "%.2f Mbps", mb)
+            kb >= 1.0 -> String.format(java.util.Locale.US, "%.1f Kbps", kb)
+            else -> "$bps B/s"
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SURFACE),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, BORDER, RoundedCornerShape(24.dp)),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Kecepatan Internet", color = TEXT, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("REALTIME", color = LIME, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SURFACE2),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("DOWNLOAD", color = MUTED, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(fmt(downBps), color = GREEN, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("↓ RX", color = MUTED, fontSize = 10.sp)
+                    }
+                }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SURFACE2),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("UPLOAD", color = MUTED, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(fmt(upBps), color = RED, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("↑ TX", color = MUTED, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RelayTab(
     activity: MainActivity,
     cfg: RelayConfig,
@@ -751,6 +825,9 @@ private fun RelayTab(
                 }
             }
         }
+        Spacer(Modifier.height(14.dp))
+
+        NetworkSpeedCard()
         Spacer(Modifier.height(14.dp))
 
         if (!running) {
