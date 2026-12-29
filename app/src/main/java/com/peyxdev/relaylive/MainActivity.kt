@@ -184,14 +184,16 @@ private fun postEngine(base: String, path: String): JSONObject? {
 private fun platformOf(url: String): String {
     val u = url.lowercase()
     return when {
-        "youtube.com" in u || "youtu.be" in u -> "YouTube"
-        "tiktok.com" in u -> "TikTok"
-        "twitch.tv" in u -> "Twitch"
-        "kick.com" in u -> "Kick"
-        "facebook.com" in u || "fbcdn" in u -> "Facebook"
+        "youtube.com" in u || "youtu.be" in u || "yt.be" in u -> "YouTube"
+        "tiktok" in u -> "TikTok"
+        "twitch.tv" in u || "live-video.net" in u || "ttvnw" in u || "jtvnw" in u -> "Twitch"
+        "kick.com" in u || "kick.stre" in u -> "Kick"
+        "facebook.com" in u || "fbcdn" in u || "fb.gg" in u -> "Facebook"
         "shopee" in u -> "Shopee"
         "bigo" in u -> "Bigo"
         "restream" in u -> "Restream"
+        "trovo" in u -> "Trovo"
+        "nimotv" in u || "nimo.tv" in u -> "Nimo"
         else -> "RTMP"
     }
 }
@@ -208,6 +210,8 @@ private fun PlatformIcon(url: String, size: Int = 30) {
         "Shopee" -> Color(0xFFEE4D2D)
         "Bigo" -> Color(0xFF00C8FF)
         "Restream" -> Color(0xFF286FFF)
+        "Trovo" -> Color(0xFF19D66B)
+        "Nimo" -> Color(0xFF6C3BFF)
         else -> RED
     }
     val fg = when (p) {
@@ -240,6 +244,8 @@ private fun PlatformIcon(url: String, size: Int = 30) {
             "Shopee" -> Text("S", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
             "Bigo" -> Text("B", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
             "Restream" -> Text("R", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            "Trovo" -> Text("T", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
+            "Nimo" -> Text("N", color = Color.White, fontSize = (size * 0.55f).sp, fontWeight = FontWeight.Bold)
             else -> Text("RT", color = Color.White, fontSize = (size * 0.38f).sp, fontWeight = FontWeight.Bold)
         }
     }
