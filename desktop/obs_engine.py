@@ -296,9 +296,9 @@ def find_phone(wanted):
              "jalankan relay.sh di Termux dulu, atau isi HP_IP di live-hp.bat.")
 
 
-def make_output(obs, ini, profile, test, phone=None, bitrate=15000):
-    def get(section, key, default):
-        return ini.get(section, key, fallback=str(default))
+def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="tes"):
+    def get(section, key_name, default):
+        return ini.get(section, key_name, fallback=str(default))
 
     if get("Output", "Mode", "Simple") == "Advanced":
         encoder = get("AdvOut", "Encoder", "obs_x264")
@@ -320,12 +320,21 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=15000):
         old = "jim_nvenc" if "nvenc" in encoder else ""
         encoder = old if old and obs.ptr("obs_get_encoder_codec", old) else "obs_x264"
         print(f"Encoder diganti ke {encoder} (pilihan di profile tidak tersedia)")
-    # --- PERUBAHAN: removed override di bawah ini ---
-    # dulu: if phone: encoder = "obs_x264"; video_set = {...ultrafast...}
-    # sekarang: gunakan setting dari OBS langsung (encoder/bitrate/preset dari profile)
-    # catat: kalau bitrate/preset di OBS terlalu tinggi, PC mungkin experience lag di game.
-    # jika ingin kembali override lama, komment baris ini dan tambahkan kembali.
-    # --- akhiri perubahan ---
+
+    # MODE RELAY (ke HP): PC HANYA transport encode ringan (ultrafast, bitrate rendah)
+    # supaya PC tidak terbebani encode berat. Encode FINAL ke platform dilakukan
+    # di HP (aplikasi Relay Live HP). Ini inti arsitektur relay.
+    if phone:
+        encoder = "obs_x264"
+        video_set = {
+            "bitrate": max(500, int(bitrate)),
+            "rate_control": "CBR",
+            "keyint_sec": 2,
+            "preset": "ultrafast" if int(bitrate) > 6000 else "veryfast",
+        }
+        print(f"[RELAY] PC transport-encode ringan: {encoder} {video_set['bitrate']}kbps "
+              f"preset={video_set['preset']} (encode final di HP)")
+
     venc = obs.ptr("obs_video_encoder_create", encoder, "video", obs.data(video_set), None)
     aenc = obs.ptr("obs_audio_encoder_create", "ffmpeg_aac", "audio",
                    obs.data({"bitrate": abit}), C.c_size_t(track - 1), None)
@@ -339,7 +348,7 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=15000):
                          obs.data({"path": test}), None)
     else:
         saved = ({"type": "rtmp_custom",
-                  "settings": {"server": f"rtmp://{phone}:1935/live", "key": "tes"}}
+                  "settings": {"server": f"rtmp://{phone}:1935/live", "key": key}}
                  if phone else read_json(profile / "service.json"))
         if not saved.get("settings", {}).get("key"):
             sys.exit("Stream key belum ada di profile OBS")
@@ -366,7 +375,10 @@ def main():
     p.add_argument("--test", metavar="FILE.flv", help="rekam 15 detik, tidak live")
     p.add_argument("--hp", nargs="?", const="auto", metavar="IP",
                    help="kirim ke relay.sh di HP (IP dicari otomatis)")
-    p.add_argument("--bitrate", type=int, default=15000, help="bitrate kbps (dihapus override, sekarang dari setting OBS)")
+    p.add_argument("--bitrate", type=int, default=4000,
+                   help="bitrate kbps transport PC->HP (mode relay). Default 4000.")
+    p.add_argument("--key", default="tes",
+                   help="stream key RTMP lokal (harus sama dengan Local Key di app HP)")
     p.add_argument("--width", type=int, default=0,
                    help="override lebar output (0 = profil). Relay: 720 meringankan decode HP")
     p.add_argument("--height", type=int, default=0,
@@ -392,10 +404,7 @@ def main():
                   "Hentikan engine ini, jalankan lewat start-relay.bat / live-hp.bat "
                   "dan klik Yes di UAC.", flush=True)
         else:
-            print("PERINGATAN: Mode HP dinon-aktifkan override encoder/bitrate/preset.")
-print("Engine akan menggunakan setting Encoder/bitrate/preset langsung dari profile OBS.")
-print("Jika setting OBS terlalu berat (bitrate tinggi/preset lambat), PC mungkin experience lag di game.")
-print("Untuk kembali ke mode aman (override ultrafast 4000kbps), gunakan start-relay.bat atau tambahkan --legacy-override di versi depan.")
+            print("Administrator: OK (Game Capture siap)", flush=True)
     else:
         x11 = C.CDLL("libX11.so.6")
         x11.XOpenDisplay.restype = C.c_void_p
@@ -409,7 +418,7 @@ print("Untuk kembali ke mode aman (override ultrafast 4000kbps), gunakan start-r
     ini = start_graphics(obs, profile, args.width, args.height)
     load_modules(obs, args.obs, SKIP | ({"obs-browser"} if args.no_browser else set()))
     keep = load_scenes(obs, scenes, args.scene)
-    output = make_output(obs, ini, profile, test, phone, args.bitrate)
+    output = make_output(obs, ini, profile, test, phone, args.bitrate, args.key)
 
     # output live tersambung di latar belakang, jadi tunggu sampai aktif atau gagal
     stopped = []

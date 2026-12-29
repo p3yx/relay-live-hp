@@ -55,6 +55,7 @@ def start_engine(params):
         mode = str(params.get("mode") or "relay")
         hp = str(params.get("hp") or "auto")
         bitrate = str(params.get("bitrate") or "4000")
+        key = str(params.get("key") or "tes")
         cmd = [sys.executable, "-u", str(ENGINE)]
         test = params.get("test")
         if test:
@@ -62,7 +63,7 @@ def start_engine(params):
         elif mode == "direct":
             pass  # tanpa --hp: obs_engine memakai service/encoder profil OBS
         else:
-            cmd += ["--hp", hp, "--bitrate", bitrate]
+            cmd += ["--hp", hp, "--bitrate", bitrate, "--key", key]
             # Relay default: render/output 720p ke HP supaya decode software di
             # HP realtime (1080p mentok ~25fps). HP upscale kembali ke 1080p.
             # width=0 di parameter berarti ikuti profil (1080p penuh).

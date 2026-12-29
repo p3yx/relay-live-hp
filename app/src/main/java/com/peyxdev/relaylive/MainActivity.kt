@@ -338,8 +338,9 @@ fun AppScreen(activity: MainActivity) {
                         val w = if (RelayEngine.isBinaryBackend(cfg)) "0" else "720"
                         val h = if (w == "0") "0" else "1280"
                         val hp = if (ip.isNotBlank() && ip != "IP_HP") "&hp=$ip" else ""
+                        val key = java.net.URLEncoder.encode(cfg.localKey, "UTF-8")
                         engineAction(
-                            "/start?mode=relay&bitrate=4000&width=$w&height=$h$hp",
+                            "/start?mode=relay&bitrate=4000&width=$w&height=$h&key=$key$hp",
                             "Engine PC dijalankan — encode di HP",
                         )
                     },
