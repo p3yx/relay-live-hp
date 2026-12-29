@@ -13,6 +13,9 @@ Repo: https://github.com/p3yx/relay-live-hp
 - **Server kontrol HTTP** di HP (port 8768): status/log/start/stop/add/remove/config.
 - **Setting mengikuti OBS** (mode relay script): script engine memakai setting OBS (encoder/bitrate/preset/resolusi) sesuai profil/setting OBS, tanpa override hardcode.
 - **Izin baterai**: saat awal buka aplikasi diminta pengecualian optimasi baterai agar relay stabil.
+- **Statistik kecepatan internet realtime** di tab Relay (download/upload).
+- **Icon platform otomatis** untuk tujuan RTMP (YouTube, TikTok, Twitch, Kick, Facebook, Shopee, dll).
+- **Toggle tujuan ON/OFF** tanpa menghapus URL dari list.
 
 ## Arsitektur
 
