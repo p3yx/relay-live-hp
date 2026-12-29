@@ -167,7 +167,13 @@ class RelayService : Service() {
 
     @Synchronized
     private fun startLoop() {
-        if (loopRunning) return
+        if (loopRunning) {
+            // Rekonsiliasi state jika thread masih hidup tapi UI/state sempat desync.
+            RelayState.running = true
+            if (RelayState.startedAt <= 0L) RelayState.startedAt = System.currentTimeMillis()
+            updateNotif(if (RelayState.waitingForPc) "Relay berjalan - menunggu PC" else "Relay live")
+            return
+        }
         val prefs = getSharedPreferences("relay_live_hp", Context.MODE_PRIVATE)
         val cfg0 = loadConfig(prefs)
         if (cfg0.activeUrls.isEmpty()) {
@@ -179,7 +185,7 @@ class RelayService : Service() {
         RelayState.waitingForPc = true
         RelayState.startedAt = System.currentTimeMillis()
         acquireLocks()
-        updateNotif("Relay berjalan — menunggu PC")
+        updateNotif("Relay berjalan - menunggu PC")
         if (RelayEngine.isBinaryBackend(cfg0)) {
             startTermuxRelay(cfg0)
         } else {
