@@ -57,13 +57,14 @@ File script PC ada di folder `desktop/`:
 
 ### A. Pakai Panel GUI PC (disarankan — tanpa script)
 
-Jalankan `desktop\RelayLiveGUI.bat` (minta izin Administrator untuk Game Capture).
+Jalankan `desktop\RelayLiveGUI.bat`, atau pakai **`RelayLiveHP.exe`** (ikon selaras ikon aplikasi HP; sudah minta Administrator lewat manifest UAC). EXE dibangun dari `relay_gui.py` dengan `desktop\build-exe.bat` (PyInstaller, onefile — hasil `desktop\dist\RelayLiveHP.exe`, tidak ikut repo).
 Semua kontrol engine & relay ada di satu jendela:
 
 1. **Kartu status di atas** — Engine Control (8770), Engine OBS, Relay HP (8768), update otomatis.
 2. **Tab Engine PC** — pilih mode `Relay ke HP` / `Direct ke platform`, isi IP HP, stream key lokal (`streampx`), scene/profile/collection OBS (dibaca otomatis dari config OBS). Urutan: **Jalankan Engine Control → Jalankan Engine**.
 3. **Tab Relay HP** — Deteksi HP (atau isi IP manual), **Mulai/Hentikan Relay**, atur encoder/scale/fps/bitrate/preset lalu **Terapkan Setting ke HP**, tambah/hapus tujuan RTMP.
-4. **Tab Log** — log engine (`engine.log`) dan log relay HP, auto-refresh.
+4. **Tab Detail HP & PC** — HP terhubung (model, Android, baterai, respon ms via ADB, URL PC, encoder, output, uptime, tujuan aktif) dan info PC (nama, IP LAN, hak akses, PID/mode/argumen engine, scene & profil aktif).
+5. **Tab Log** — log engine (`engine.log`) dan log relay HP, auto-refresh.
 
 Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Setting encode tetap mengikuti OBS — panel hanya mengatur tujuan/routing dan setting encode di HP.
 

@@ -2,7 +2,7 @@
 """
 Panel GUI PC untuk Relay Live HP — mengelola engine tanpa script/batch.
 
-Jalankan:  python relay_gui.py        (atau dobel-klik RelayLiveGUI.bat)
+Jalankan:  python relay_gui.py        (atau dobel-klik RelayLiveGUI.bat / RelayLiveHP.exe)
 
 Yang bisa dilakukan dari sini:
   - Jalankan/berhentikan server engine_control.py (port 8770)
@@ -20,8 +20,10 @@ import configparser
 import ctypes
 import json
 import os
+import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +37,20 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 HERE = Path(__file__).resolve().parent
+
+
+def resource_path(name):
+    """Path resource saat jalan sebagai script maupun EXE (PyInstaller)."""
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        bundled = Path(base) / name
+        if bundled.is_file():
+            return bundled
+    return HERE / name
+
+
+ICON_PNG = resource_path("relay_icon.png")
+
 ENGINE_CONTROL = HERE / "engine_control.py"
 ENGINE_LOG = HERE / "engine.log"
 SETTINGS_FILE = HERE / "relay_gui.json"
@@ -169,6 +185,76 @@ def adb_ips():
     return out
 
 
+def adb_serial_for(ip):
+    """Serial adb device yang IP-nya sama (mis. 192.168.0.232:5555), atau device pertama."""
+    adb = find_adb()
+    if not adb:
+        return None
+    try:
+        out = subprocess.run([adb, "devices"], capture_output=True, text=True,
+                             errors="ignore", timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    serials = re.findall(r"^(\S+)\s+device\b", out, re.M)
+    for s in serials:
+        if ip and s.startswith(ip + ":"):
+            return s
+    return serials[0] if serials else None
+
+
+def adb_device_info(ip):
+    """Model, versi Android, baterai HP lewat adb (kosong bila tidak terhubung)."""
+    adb = find_adb()
+    serial = adb_serial_for(ip)
+    info = {}
+    if not adb or not serial:
+        return info
+
+    def prop(name):
+        try:
+            return subprocess.run([adb, "-s", serial, "shell", "getprop", name],
+                                  capture_output=True, text=True, errors="ignore",
+                                  timeout=8).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    info["serial"] = serial
+    info["model"] = prop("ro.product.model") or prop("ro.product.marketname")
+    info["android"] = prop("ro.build.version.release")
+    info["device"] = prop("ro.product.device")
+    try:
+        bat = subprocess.run([adb, "-s", serial, "shell", "dumpsys", "battery"],
+                             capture_output=True, text=True, errors="ignore",
+                             timeout=8).stdout
+        m = re.search(r"level:\s*(\d+)", bat)
+        if m:
+            info["battery"] = int(m.group(1))
+        p = re.search(r"status:\s*(\d+)", bat)
+        info["charging"] = bool(p and p.group(1) == "2")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return info
+
+
+def local_lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return ""
+
+
+def scale_label(scale):
+    return {
+        "1080v": "1080×1920 vertikal", "1080h": "1920×1080 horizontal",
+        "720v": "720×1280 vertikal", "720h": "1280×720 horizontal",
+        "asli": "Resolusi sumber",
+    }.get(scale, scale or "—")
+
+
 def platform_of(url):
     u = url.lower()
     if "youtube.com" in u or "youtu.be" in u:
@@ -202,6 +288,20 @@ class RelayGui(tk.Tk):
         self.poll_stop = threading.Event()
         self.dest_urls = []
         self.phone_loaded_once = False
+        self.last_phone = None
+        self.last_engine = None
+        self.adb_info = {}
+        self.phone_latency_ms = None
+        self._poll_count = 0
+        self._app_icon = None
+        try:
+            if ICON_PNG.is_file():
+                full = tk.PhotoImage(file=str(ICON_PNG))
+                self.iconphoto(True, full)
+                factor = max(1, full.width() // 44)
+                self._app_icon = full.subsample(factor, factor)
+        except Exception:
+            pass
 
         self.cfg = self._load_settings()
         self._build_style()
@@ -272,8 +372,12 @@ class RelayGui(tk.Tk):
                   foreground=[("disabled", MUTED)])
         style.configure("TEntry", fieldbackground=SURFACE2, foreground=TEXT,
                         insertcolor=TEXT, borderwidth=1, padding=(7, 5))
-        style.configure("TCombobox", fieldbackground=SURFACE2, foreground=TEXT,
-                        borderwidth=1, padding=(6, 4))
+        style.configure("TCombobox", fieldbackground=SURFACE2, background=SURFACE2,
+                        foreground=TEXT, borderwidth=1, padding=(6, 4))
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", SURFACE2), ("disabled", SURFACE2)],
+                  foreground=[("readonly", TEXT), ("disabled", MUTED)],
+                  background=[("readonly", SURFACE2)])
         style.configure("TRadiobutton", background=SURFACE, foreground=TEXT,
                         font=("Segoe UI", 10))
         style.configure("TNotebook", background=BG, borderwidth=0)
@@ -346,10 +450,17 @@ class RelayGui(tk.Tk):
         # header
         head = tk.Frame(self, bg=BG)
         head.pack(fill="x", padx=16, pady=(14, 4))
-        tk.Label(head, text="Relay Live HP", bg=BG, fg=TEXT,
-                 font=("Segoe UI", 20, "bold")).pack(side="left")
-        tk.Label(head, text="  Panel PC", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 13)).pack(side="left", pady=(8, 0))
+        if self._app_icon is not None:
+            try:
+                tk.Label(head, image=self._app_icon, bg=BG).pack(side="left", padx=(0, 10))
+            except Exception:
+                pass
+        title_box = tk.Frame(head, bg=BG)
+        title_box.pack(side="left")
+        tk.Label(title_box, text="Relay Live HP", bg=BG, fg=TEXT,
+                 font=("Segoe UI", 20, "bold")).pack(anchor="w")
+        tk.Label(title_box, text="Panel PC · kelola engine & relay dari satu jendela",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         if is_admin():
             tk.Label(head, text="  ADMINISTRATOR  ", bg="#14301B", fg=GREEN,
                      font=("Segoe UI", 9, "bold")).pack(side="right", pady=(6, 0))
@@ -363,9 +474,9 @@ class RelayGui(tk.Tk):
         # status cards
         cards = tk.Frame(self, bg=BG)
         cards.pack(fill="x", padx=16, pady=8)
-        self.lbl_ctrl = self._status_card(cards, "ENGINE CONTROL (8770)", "—", MUTED)
-        self.lbl_engine = self._status_card(cards, "ENGINE OBS (PC)", "—", MUTED)
-        self.lbl_relay = self._status_card(cards, "RELAY HP (8768)", "—", MUTED)
+        self.lbl_ctrl, self.det_ctrl = self._status_card(cards, "ENGINE CONTROL (8770)", "—", MUTED)
+        self.lbl_engine, self.det_engine = self._status_card(cards, "ENGINE OBS (PC)", "—", MUTED)
+        self.lbl_relay, self.det_relay = self._status_card(cards, "RELAY HP (8768)", "—", MUTED)
 
         self.msg = tk.Label(self, text="Siap. Panel membaca status tiap 2,5 detik.",
                             bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w")
@@ -375,19 +486,22 @@ class RelayGui(tk.Tk):
         nb.pack(fill="both", expand=True, padx=16, pady=(0, 14))
         self._tab_engine(nb)
         self._tab_relay(nb)
+        self._tab_detail(nb)
         self._tab_log(nb)
 
     def _status_card(self, parent, title, value, color):
         card = self._card(parent)
         card.pack(side="left", fill="x", expand=True, padx=(0, 10))
         inner = tk.Frame(card, bg=SURFACE)
-        inner.pack(padx=14, pady=10, anchor="w")
+        inner.pack(padx=14, pady=10, anchor="w", fill="x")
         tk.Label(inner, text=title, bg=SURFACE, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
         lbl = tk.Label(inner, text=value, bg=SURFACE, fg=color,
                        font=("Segoe UI", 13, "bold"))
         lbl.pack(anchor="w", pady=(2, 0))
-        return lbl
+        det = tk.Label(inner, text="", bg=SURFACE, fg=MUTED, font=("Segoe UI", 8))
+        det.pack(anchor="w", pady=(2, 0))
+        return lbl, det
 
     # ------------------------------------------------------------ tab Engine
     def _tab_engine(self, nb):
@@ -542,6 +656,69 @@ class RelayGui(tk.Tk):
         ttk.Button(addrow, text="Tambah", command=self._add_destination).pack(side="left", padx=(8, 0))
         ttk.Button(rbody, text="Hapus Tujuan Terpilih", command=self._remove_destination
                    ).pack(anchor="w", pady=(8, 0))
+
+    # ------------------------------------------------------------ tab Detail
+    def _detail_card(self, parent, title):
+        card = self._card(parent)
+        body = tk.Frame(card, bg=SURFACE)
+        body.pack(padx=16, pady=14, fill="both", expand=True)
+        tk.Label(body, text=title, bg=SURFACE, fg=TEXT,
+                 font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(0, 10))
+        fields = {}
+        for key, label in [
+            ("status", "Status"), ("ip", "IP"), ("model", "Model HP"),
+            ("android", "Android"), ("device", "Device"), ("battery", "Baterai"),
+            ("latency", "Respon HP"), ("pc_url", "URL PC"), ("encoder", "Encoder aktif"),
+            ("choice", "Pilihan encoder"), ("backend", "Backend HP"),
+            ("output", "Output HP"), ("uptime", "Uptime"), ("dests", "Tujuan aktif"),
+            ("mode", "Mode engine"), ("pid", "PID engine"),
+            ("scene", "Scene / profil"), ("args", "Argumen engine"),
+            ("pcname", "Nama PC"), ("lanip", "IP LAN PC"), ("admin", "Hak akses"),
+            ("python", "Python"), ("obsdir", "Folder OBS"),
+        ]:
+            row = tk.Frame(body, bg=SURFACE)
+            row.pack(fill="x", pady=2)
+            tk.Label(row, text=label, bg=SURFACE, fg=MUTED,
+                     font=("Segoe UI", 9), width=16, anchor="w").pack(side="left")
+            val = tk.Label(row, text="—", bg=SURFACE, fg=TEXT,
+                           font=("Consolas", 9), anchor="w")
+            val.pack(side="left", fill="x", expand=True)
+            fields[key] = val
+        return fields
+
+    def _tab_detail(self, nb):
+        tab = tk.Frame(nb, bg=BG)
+        nb.add(tab, text="Detail HP & PC")
+        wrap = tk.Frame(tab, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=10, pady=10)
+        left_card = self._card(wrap)
+        left_card.pack(side="left", fill="both", expand=True, padx=(0, 10))
+        self.hp_fields = self._detail_card(left_card, "HP Terhubung")
+        right_card = self._card(wrap)
+        right_card.pack(side="left", fill="both", expand=True)
+        self.pc_fields = self._detail_card(right_card, "PC Ini")
+        # tombol refresh detail manual
+        btns = tk.Frame(right_card, bg=SURFACE)
+        btns.pack(padx=16, pady=(0, 14))
+        ttk.Button(btns, text="Segarkan Detail (ADB)", command=self._refresh_adb_info
+                   ).pack(anchor="w")
+
+    def _set_fields(self, fields, values):
+        for key, val in values.items():
+            lbl = fields.get(key)
+            if lbl is not None:
+                lbl.configure(text="—" if val in (None, "") else str(val))
+
+    def _refresh_adb_info(self):
+        ip = self._known_phone_ip()
+
+        def fn():
+            return adb_device_info(ip)
+        self._run_bg(fn, lambda r, e: self._adb_done(r or {}))
+
+    def _adb_done(self, info):
+        self.adb_info = info or {}
+        self._update_detail_cards()
 
     # --------------------------------------------------------------- tab Log
     def _tab_log(self, nb):
@@ -833,7 +1010,9 @@ class RelayGui(tk.Tk):
     # --------------------------------------------------------------- polling
     def _poll_loop(self):
         while not self.poll_stop.is_set():
+            self._poll_count += 1
             engine = phone = None
+            latency = None
             try:
                 engine = self._engine_status()
             except Exception:
@@ -841,50 +1020,137 @@ class RelayGui(tk.Tk):
             ip = self._known_phone_ip()
             if ip:
                 try:
+                    t0 = time.time()
                     phone = self._phone_status(ip)
+                    latency = int((time.time() - t0) * 1000)
                 except Exception:
                     phone = None
+            self.last_engine, self.last_phone, self.phone_latency_ms = engine, phone, latency
             self.after(0, lambda e=engine, p=phone: self._update_status(e, p))
+            # info ADB (model/baterai) tidak perlu tiap poll: tiap ~15 detik
+            if phone is not None and self._poll_count % 6 == 0:
+                self.after(0, self._refresh_adb_info)
             if self.auto_log.get():
                 self.after(0, self._refresh_engine_log)
                 self.after(0, self._refresh_phone_log)
             self.poll_stop.wait(2.5)
 
+    @staticmethod
+    def _fmt_uptime(sec):
+        sec = int(sec or 0)
+        if sec < 60:
+            return f"{sec} dtk"
+        if sec < 3600:
+            return f"{sec // 60}m {sec % 60:02d}d"
+        return f"{sec // 3600}j {(sec % 3600) // 60:02d}m"
+
     def _update_status(self, engine, phone):
         if engine is None:
             self.lbl_ctrl.configure(text="TIDAK BERJALAN", fg=RED)
+            self.det_ctrl.configure(text="Klik Jalankan Engine Control di tab Engine PC")
         elif engine.get("running"):
             up = engine.get("uptime_sec") or 0
-            self.lbl_ctrl.configure(text=f"AKTIF · {up // 60}m {up % 60:02d}d", fg=GREEN)
+            self.lbl_ctrl.configure(text=f"● AKTIF · {self._fmt_uptime(up)}", fg=GREEN)
+            self.det_ctrl.configure(
+                text=f"Server 8770 · PID engine {engine.get('pid') or '—'}")
         else:
-            self.lbl_ctrl.configure(text="SIAP (server jalan)", fg=LIME)
+            self.lbl_ctrl.configure(text="○ SIAP (server jalan)", fg=LIME)
+            self.det_ctrl.configure(text="Engine belum dijalankan")
 
         if engine is not None and engine.get("running"):
             args = engine.get("args") or []
             mode = "direct" if "--hp" not in args else "relay"
             self.lbl_engine.configure(
-                text=f"BERJALAN ({mode}) · PID {engine.get('pid')}", fg=GREEN)
+                text=f"● BERJALAN ({mode}) · PID {engine.get('pid')}", fg=GREEN)
+            scene = ""
+            if "--scene" in args:
+                scene = args[args.index("--scene") + 1]
+            self.det_engine.configure(
+                text=(f"Scene: {scene} · " if scene else "")
+                + f"Uptime {self._fmt_uptime(engine.get('uptime_sec'))}")
         else:
-            self.lbl_engine.configure(text="BERHENTI", fg=MUTED)
+            self.lbl_engine.configure(text="○ BERHENTI", fg=MUTED)
+            self.det_engine.configure(text="obs_engine.py tidak berjalan")
 
         if phone is None:
-            self.lbl_relay.configure(text="HP TIDAK TERJANGKAU", fg=RED)
+            self.lbl_relay.configure(text="✕ HP TIDAK TERJANGKAU", fg=RED)
+            self.det_relay.configure(text="Cek IP HP / satu jaringan WiFi")
         else:
             if phone.get("running") and not phone.get("waiting_for_pc"):
-                txt = f"LIVE · {phone.get('stats') or 'terhubung PC'}"
+                txt = f"● LIVE · {phone.get('stats') or 'terhubung PC'}"
                 color = GREEN
             elif phone.get("running"):
-                txt = "BERJALAN · menunggu PC"
+                txt = "● BERJALAN · menunggu PC"
                 color = AMBER
             else:
-                txt = "BERHENTI"
+                txt = "○ BERHENTI"
                 color = MUTED
             self.lbl_relay.configure(text=txt, fg=color)
+            self.det_relay.configure(
+                text=f"{phone.get('encoder') or '—'} · {phone.get('bitrate') or '—'} kbps · "
+                     f"{len(phone.get('destinations') or [])} tujuan")
             self.lbl_pc_url.configure(text=f"URL PC: {phone.get('pc_url', '—')}")
             if not self.phone_loaded_once:
                 self.phone_loaded_once = True
                 self._load_phone_into_form(phone)
             self._update_dest_list(phone.get("destinations") or [])
+        self._update_detail_cards()
+
+    def _update_detail_cards(self):
+        phone, engine = self.last_phone, self.last_engine
+        adb = self.adb_info or {}
+        results = {}
+        if phone:
+            if phone.get("running") and not phone.get("waiting_for_pc"):
+                results["status"] = "LIVE — terhubung ke PC"
+            elif phone.get("running"):
+                results["status"] = "Berjalan — menunggu PC"
+            else:
+                results["status"] = "Berhenti"
+            results["ip"] = phone.get("ip") or self._known_phone_ip() or ""
+            results["pc_url"] = phone.get("pc_url") or ""
+            results["encoder"] = phone.get("encoder") or ""
+            results["choice"] = phone.get("encoder_choice") or ""
+            results["backend"] = str(phone.get("backend") or "").upper()
+            results["output"] = (f"{scale_label(phone.get('scale'))} · "
+                                 f"{phone.get('fps')} fps · {phone.get('bitrate')} kbps · "
+                                 f"preset {phone.get('preset')} · mode {phone.get('mode')}")
+            results["uptime"] = self._fmt_uptime(phone.get("uptime_sec"))
+            dests = phone.get("destinations") or []
+            results["dests"] = f"{len(dests)} aktif" + (
+                " (" + ", ".join(platform_of(u) for u in dests) + ")" if dests else "")
+        else:
+            results.update({"status": "Tidak terjangkau", "ip": self._known_phone_ip() or ""})
+        results["model"] = adb.get("model") or ""
+        results["android"] = (f"Android {adb['android']}" if adb.get("android") else "")
+        results["device"] = adb.get("device") or adb.get("serial") or ""
+        if adb.get("battery") is not None:
+            results["battery"] = f"{adb['battery']}%" + (" (mengisi)" if adb.get("charging") else "")
+        results["latency"] = (f"{self.phone_latency_ms} ms"
+                              if self.phone_latency_ms is not None else "")
+        self._set_fields(self.hp_fields, results)
+
+        pc = {}
+        pc["pcname"] = socket.gethostname()
+        pc["lanip"] = local_lan_ip()
+        pc["admin"] = "Administrator" if is_admin() else "Bukan admin (Game Capture bisa hitam)"
+        pc["python"] = f"{platform.python_implementation()} {platform.python_version()}"
+        pc["obsdir"] = str(OBS_CONFIG)
+        if engine and engine.get("running"):
+            args = engine.get("args") or []
+            pc["status"] = f"Berjalan · PID {engine.get('pid')}"
+            pc["pid"] = str(engine.get("pid") or "")
+            pc["mode"] = "direct" if "--hp" not in args else "relay ke HP"
+            scene = args[args.index("--scene") + 1] if "--scene" in args else "(default OBS)"
+            prof = args[args.index("--profile") + 1] if "--profile" in args else "(default OBS)"
+            pc["scene"] = f"{scene} · profil {prof}"
+            pc["args"] = " ".join(str(a) for a in args)
+            pc["uptime"] = self._fmt_uptime(engine.get("uptime_sec"))
+        elif engine:
+            pc.update({"status": "Server jalan, engine berhenti", "mode": "—", "pid": "—"})
+        else:
+            pc.update({"status": "Engine Control tidak jalan", "mode": "—", "pid": "—"})
+        self._set_fields(self.pc_fields, pc)
 
     def _load_phone_into_form(self, phone):
         try:

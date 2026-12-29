@@ -26,3 +26,8 @@ __pycache__/
 engine.log
 relay-status.txt
 relay_gui.json
+
+# EXE panel PC hasil build PyInstaller (dibangun ulang dengan build-exe.bat).
+*.exe
+desktop/dist/
+desktop/build/
