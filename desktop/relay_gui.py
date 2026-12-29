@@ -36,7 +36,18 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-HERE = Path(__file__).resolve().parent
+def _app_dir():
+    """Folder aplikasi: folder EXE saat beku (PyInstaller), folder script saat dev.
+
+    File pendamping (engine_control.py, engine.log, relay_gui.json) harus dicari
+    di folder EXE/script — BUKAN di folder ekstrak sementara _MEIPASS.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+HERE = _app_dir()
 
 
 def resource_path(name):

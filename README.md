@@ -48,11 +48,19 @@ Syarat di PC:
 - ADB/platform-tools (opsional, untuk deteksi IP HP via USB/TCP serta detail model/baterai HP di panel).
 - PC dan HP satu jaringan (WiFi/LAN yang sama) untuk mode relay.
 
-**Cara paling mudah (EXE):**
+**Cara paling mudah (installer setup — untuk PC baru):**
 
-1. Download **`RelayLiveHP.exe`** dari halaman **Releases**: https://github.com/p3yx/relay-live-hp/releases
-2. Taruh EXE di folder yang sama dengan `engine_control.py` dan `obs_engine.py` (panel mencari kedua file itu di foldernya sendiri). Cara praktis: unduh/clone repo, lalu salin EXE ke folder `desktop\` — atau jalankan langsung dari folder berisi script engine.
-3. Dobel-klik EXE → klik **Yes** pada dialog Administrator (dibutuhkan Game Capture).
+1. Download **`RelayLiveHP-Setup.exe`** dari halaman **Releases**: https://github.com/p3yx/relay-live-hp/releases
+2. Jalankan setup → pilih folder tujuan (default `%LOCALAPPDATA%\Programs\RelayLiveHP`) → klik **Pasang**.
+3. Setup mengekstrak panel + script engine, membuat pintasan Desktop/Start Menu, dan mendaftarkan uninstall (Settings > Apps / pintasan Uninstall di Start Menu).
+4. Buka pintasan **Relay Live HP** di desktop → klik **Yes** pada UAC Administrator (Game Capture).
+5. OBS Studio tetap harus terpasang terpisah di PC.
+
+**Alternatif (tanpa install, portable):**
+
+1. Download **`RelayLiveHP.exe`** dari Releases.
+2. Taruh EXE di folder yang sama dengan `engine_control.py` dan `obs_engine.py` (panel mencari kedua file itu di foldernya sendiri). Cara praktis: clone repo lalu jalankan EXE dari folder `desktop\`.
+3. Dobel-klik EXE → klik **Yes** pada dialog Administrator.
 
 File PC di folder `desktop/`:
 - `relay_gui.py` + `RelayLiveGUI.bat` (**panel GUI PC** — disarankan, lihat di bawah)
@@ -168,17 +176,19 @@ Build release:
 # APK: app\build\outputs\apk\release\app-release.apk
 ```
 
-## Build Panel PC (EXE)
+## Build Panel PC (EXE) & Installer Setup
 
 Syarat: Python 3 + PyInstaller (`pip install pyinstaller`).
 
 ```powershell
 cd desktop
-.\build-exe.bat
-# Hasil: desktop\dist\RelayLiveHP.exe (onefile, ikon relay_icon.ico, manifest Administrator)
+.\build-exe.bat      # hanya RelayLiveHP.exe
+.\build-setup.bat    # RelayLiveHP.exe + payload.zip + RelayLiveHP-Setup.exe
+# Hasil: desktop\dist\RelayLiveHP.exe dan desktop\dist\RelayLiveHP-Setup.exe
 ```
 
-Jalankan hasil build dari folder yang berisi `engine_control.py` + `obs_engine.py`.
+- `RelayLiveHP.exe` — panel portable (jalankan dari folder yang berisi `engine_control.py` + `obs_engine.py`).
+- `RelayLiveHP-Setup.exe` — installer untuk PC baru (mengekstrak panel+engine, membuat pintasan, daftar uninstall). Uninstall: Settings > Apps atau `Uninstall.exe --uninstall`.
 
 ## Keamanan & Privasi
 

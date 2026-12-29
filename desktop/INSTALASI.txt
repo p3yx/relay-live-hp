@@ -1,0 +1,21 @@
+Relay Live HP - Panel PC
+========================
+
+Syarat:
+- OBS Studio terpasang (untuk mesin/engine OBS).
+- PC dan HP satu jaringan WiFi/LAN yang sama saat live.
+- Aplikasi Relay Live HP terpasang di HP.
+
+Cara pakai setelah instalasi:
+1. Buka aplikasi Relay Live HP di HP, tab TUJUAN: tambahkan URL RTMP platform.
+2. Dobel-klik pintasan "Relay Live HP" di desktop (klik Yes pada UAC Administrator).
+3. Tab "Relay HP": Deteksi HP (atau isi IP HP manual), atur setting bila perlu.
+4. Tab "Engine PC": Jalankan Engine Control, lalu Jalankan Engine.
+   Tombolnya toggle mengikuti status (berubah jadi Hentikan saat berjalan).
+5. Pantau status di kartu atas, detail di tab "Detail HP & PC", log di tab Log.
+6. Berhenti: tombol yang sama berubah menjadi Hentikan Engine / Hentikan Relay.
+
+Catatan:
+- Setting encode/resolusi mengikuti OBS (tidak di-override panel).
+- Stream key lokal PC->HP default: streampx (harus sama dengan di aplikasi HP).
+- Uninstall lewat Settings > Apps > Relay Live HP, atau pintasan Uninstall di Start Menu.
