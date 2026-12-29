@@ -700,7 +700,7 @@ private fun RelayTab(
         if (!running) {
             Button(
                 onClick = {
-                    if (cfg.activeUrls.isEmpty()) {
+                    if (cfg.urls.isEmpty()) {
                         Toast.makeText(
                             ctx, "Tambahkan URL RTMP tujuan dulu di tab TUJUAN",
                             Toast.LENGTH_LONG,
@@ -978,17 +978,17 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("TERSIMPAN", color = LIME, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-            if (cfg.activeUrls.isNotEmpty()) {
+            if (cfg.urls.isNotEmpty()) {
                 Text("Hapus semua", color = MUTED, fontSize = 11.sp,
                     modifier = Modifier.clickable {
-                        onChange(cfg.copy(disabled = emptyList()))
+                        onChange(cfg.copy(urls = emptyList(), disabled = emptyList()))
                     }
                         .padding(horizontal = 8.dp, vertical = 6.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
 
-        if (cfg.activeUrls.isEmpty()) {
+        if (cfg.urls.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = SURFACE),
                 shape = RoundedCornerShape(18.dp),
@@ -1009,7 +1009,7 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                 }
             }
         }
-        cfg.activeUrls.forEachIndexed { index, url ->
+        cfg.urls.forEachIndexed { index, url ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = SURFACE),
                 shape = RoundedCornerShape(18.dp),
@@ -1045,11 +1045,12 @@ private fun DestinationsTab(cfg: RelayConfig, onChange: (RelayConfig) -> Unit) {
                             ))
                         }
                     )
-                    Box(
+                                        Box(
                         Modifier.size(32.dp).clip(CircleShape).background(SURFACE2)
                             .clickable {
                                 onChange(cfg.copy(
-                                    disabled = if (url in cfg.disabled) cfg.disabled.filter { it != url } else cfg.disabled + url
+                                    urls = cfg.urls.filter { it != url },
+                                    disabled = cfg.disabled.filter { it != url }
                                 ))
                             },
                         contentAlignment = Alignment.Center,
