@@ -48,13 +48,26 @@ Syarat di PC:
 - PC dan HP satu jaringan (WiFi/LAN yang sama) untuk mode relay.
 
 File script PC ada di folder `desktop/`:
+- `relay_gui.py` + `RelayLiveGUI.bat` (**panel GUI PC** — disarankan, lihat di bawah)
 - `engine_control.py` (server kontrol engine, port 8770)
 - `obs_engine.py` (engine OBS/libobs)
 - `start-relay.bat` / `stop-relay.bat` / `engine-control.bat`
 
 ## Cara Pakai
 
-### A. Pakai dari aplikasi HP (disarankan)
+### A. Pakai Panel GUI PC (disarankan — tanpa script)
+
+Jalankan `desktop\RelayLiveGUI.bat` (minta izin Administrator untuk Game Capture).
+Semua kontrol engine & relay ada di satu jendela:
+
+1. **Kartu status di atas** — Engine Control (8770), Engine OBS, Relay HP (8768), update otomatis.
+2. **Tab Engine PC** — pilih mode `Relay ke HP` / `Direct ke platform`, isi IP HP, stream key lokal (`streampx`), scene/profile/collection OBS (dibaca otomatis dari config OBS). Urutan: **Jalankan Engine Control → Jalankan Engine**.
+3. **Tab Relay HP** — Deteksi HP (atau isi IP manual), **Mulai/Hentikan Relay**, atur encoder/scale/fps/bitrate/preset lalu **Terapkan Setting ke HP**, tambah/hapus tujuan RTMP.
+4. **Tab Log** — log engine (`engine.log`) dan log relay HP, auto-refresh.
+
+Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Setting encode tetap mengikuti OBS — panel hanya mengatur tujuan/routing dan setting encode di HP.
+
+### B. Pakai dari aplikasi HP
 
 1. **Jalankan engine control di PC**
    - Jalankan `desktop\engine-control.bat` (disarankan **Run as Administrator** untuk Game Capture).
@@ -90,7 +103,7 @@ File script PC ada di folder `desktop/`:
    - Stop relay dari app.
    - Stop engine PC dari app atau jalankan `desktop\stop-relay.bat`.
 
-### B. Pakai manual via browser/API HP (debug)
+### C. Pakai manual via browser/API HP (debug)
 
 Server kontrol HP: `http://<IP-HP>:8768/`
 
@@ -103,7 +116,7 @@ Contoh:
 - Clear: `/clear`
 - Config: `/config?encoder=auto&bitrate=6000&fps=30&scale=1080v`
 
-### C. Pakai script desktop
+### D. Pakai script desktop (alternatif)
 
 - `start-relay.bat` : start engine control (background) + cek status relay HP.
 - `engine-control.bat` : jalankan server kontrol engine PC (port 8770).
