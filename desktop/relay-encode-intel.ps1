@@ -33,9 +33,8 @@ if ($qsvOk) {
   Write-Host "[OK] Intel QSV tersedia, pakai h264_qsv (GPU)" -ForegroundColor Green
   $enc = @("-c:v","h264_qsv","-b:v","${BitrateK}k","-maxrate","${BitrateK}k","-bufsize","$($BitrateK*2)k","-g","$($Fps*2)","-preset","veryfast")
 } else {
-  Write-Host "[ERROR] QSV Intel tidak tersedia. CPU/x264 dimatikan (kebijakan: GPU only)." -ForegroundColor Red
-  Write-Host "Gunakan ffmpeg build libmfx (legacy) + iGPU Intel yang didukung, atau GPU NVENC/AMF." -ForegroundColor Red
-  exit 1
+  Write-Host "[WARN] QSV tidak tersedia, fallback ke libx264 (CPU)" -ForegroundColor Yellow
+  $enc = @("-c:v","libx264","-preset","veryfast","-tune","zerolatency","-b:v","${BitrateK}k","-maxrate","${BitrateK}k","-bufsize","$($BitrateK*2)k","-g","$($Fps*2)","-x264-params","nal-hrd=cbr:force-cfr=1")
 }
 
 if ($Capture -eq "window" -and $WindowTitle -ne "") {
