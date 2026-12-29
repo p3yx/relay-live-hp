@@ -311,6 +311,8 @@ class RelayGui(tk.Tk):
         self._apply_loaded_phone_settings()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        # Titlebar Windows mengikuti tema gelap aplikasi (bukan putih default).
+        self.after(150, self._apply_dark_titlebar)
         threading.Thread(target=self._poll_loop, daemon=True).start()
         threading.Thread(target=self._detect_phone_background, daemon=True).start()
 
@@ -347,6 +349,32 @@ class RelayGui(tk.Tk):
         # nilai tersimpan untuk HP cukup ditampilkan; pertama kali status HP
         # diterima, _load_phone_into_form() akan menimpanya dengan nilai asli.
         pass
+
+    def _apply_dark_titlebar(self):
+        """Paksa titlebar Windows jadi gelap (DWM immersive dark mode)."""
+        if not WIN:
+            return
+        try:
+            self.update_idletasks()
+            wid = self.winfo_id()
+            handles = {wid}
+            try:
+                parent = ctypes.windll.user32.GetParent(wid)
+                if parent:
+                    handles.add(parent)
+            except Exception:
+                pass
+            val = ctypes.c_int(1)
+            size = ctypes.sizeof(val)
+            for hwnd in handles:
+                for attr in (20, 19):  # 20 = Win11/Win10 baru, 19 = Win10 lama
+                    try:
+                        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                            hwnd, attr, ctypes.byref(val), size)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
 
     # --------------------------------------------------------------- style
     def _build_style(self):
