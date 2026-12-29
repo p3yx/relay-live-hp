@@ -1,75 +1,146 @@
-# Relay Live HP
+﻿# Relay Live HP
 
-Aplikasi Android native yang menjadi **relay live PC → HP → platform**, pengganti relay Termux (`relay.sh`). HP menjalankan `obs_engine.py` di PC, menerima stream ringannya, lalu **meng-encode di HP** (MediaCodec / libx264) dan push ke banyak platform (TikTok, YouTube, Shopee, Twitch, Kick, Facebook, RTMP custom) sekaligus.
+Aplikasi Android native untuk **relay live PC -> HP -> platform**. HP menerima stream dari PC (OBS/`obs_engine.py`), lalu **meng-encode di HP** (MediaCodec / libx264) dan push ke banyak platform (TikTok, YouTube, Shopee, Twitch, Kick, Facebook, RTMP custom) sekaligus.
 
-![Relay Live HP](docs/screenshot-relay.png)
+Repo: https://github.com/p3yx/relay-live-hp
+
+## Fitur utama
+
+- **Encode final di HP** (bukan di PC): backend `BINARY` (ffmpeg standalone di dalam APK, tanpa Termux) atau `FFmpegKit`.
+- **Multi tujuan**: satu stream dari PC bisa dipush ke banyak URL RTMP sekaligus.
+- **Kontrol dari HP**: tab Relay / Tujuan / Setting.
+- **Engine PC dari HP**: aplikasi bisa menjalankan `obs_engine.py` di PC lewat `engine_control.py` (port 8770).
+- **Server kontrol HTTP** di HP (port 8768): status/log/start/stop/add/remove/config.
+- **Setting mengikuti OBS** (mode relay script): script engine memakai setting OBS (encoder/bitrate/preset/resolusi) sesuai profil/setting OBS, tanpa override hardcode.
+- **Izin baterai**: saat awal buka aplikasi diminta pengecualian optimasi baterai agar relay stabil.
 
 ## Arsitektur
 
 ```
-PC (obs_engine.py / libobs, tanpa membuka OBS)
-  -- stream ringan (ultrafast) -->  HP: Relay Live HP (binary ffmpeg standalone / FFmpegKit)
-  -- RTMP tee multi-tujuan -->  TikTok / YouTube / Shopee / Twitch / ...
+PC (OBS scene/source + obs_engine.py/libobs)
+  -- RTMP transport ringan ke HP -->  HP: Relay Live HP (encode di HP)
+  -- RTMP tee multi-tujuan --------->  YouTube / TikTok / Shopee / Twitch / dll
 ```
 
-- PC hanya me-render scene untuk game. Tidak perlu membuka OBS manual dan tidak meng-encode hasil akhir.
-- Encode hasil akhir dilakukan HP (hardware `h264_mediacodec` atau software `libx264`), dengan upscale/downscale, fps, dan bitrate yang bisa diatur.
-- HP juga bisa menyalakan/mematikan `obs_engine.py` di PC dari aplikasi (kartu **Engine PC**, lewat server kecil `engine_control.py` port 8770).
+- PC menyiapkan scene/game capture (OBS/libobs). 
+- HP menerima RTMP lokal dan melakukan encode + push ke platform.
 
-## Fitur aplikasi (Android, arm64)
+## Instalasi
 
-- **Tab RELAY** — status, URL PC lengkap (salin untuk OBS/`obs_engine.py`), box IP HP utuh + tombol salin, badge encoder, statistik bersih (frame/fps/speed), mulai/hentikan, log. Kartu **Engine PC** untuk menjalankan `obs_engine.py` dari HP.
-- **Tab TUJUAN** — kelola URL RTMP tujuan: tambah dari ketikan/clipboard, hapus per item, hapus semua.
-- **Tab SETTING** — padanan menu `relay.sh`: mode ENCODE/COPY, encoder AUTO/LIBX264/MEDIACODEC, skala `1080v/1080h/720v/720h/asli`, FPS, bitrate, preset CPU, log mode, port & stream key lokal PC→HP, alamat engine control.
-- Foreground service + wake-lock/Wi-Fi lock selama relay berjalan; loop otomatis menyambung ulang.
-- Server kontrol HTTP di HP port **8768**: halaman status di browser, `GET /status.json`, `GET /log.txt`, `POST /start`, `POST /stop`, `POST /add?url=...`, `POST /remove?url=...`, `POST /clear`, `POST /config?scale=720v&fps=30&bitrate=3500&encoder=auto...`.
+### 1) Instal aplikasi di HP (Android arm64)
 
-Aplikasi: `com.peyxdev.relaylive` — proyek di `app/` (Kotlin + Jetpack Compose). Relay punya dua backend yang bisa dipilih di Setting: **BINARY** (binary ffmpeg Android standalone yang ditanam di APK lewat `scripts/download-termux-ffmpeg.py` — pipeline mediacodec yang sama seperti script Termux, tanpa aplikasi Termux) dan **FFmpegKit** (`ffmpeg-kit-full-gpl 7.1.6` + `smart-exception-java`).
+1. Download APK dari halaman **Releases**: https://github.com/p3yx/relay-live-hp/releases
+2. Install APK di HP (izinkan install dari sumber luar jika diminta).
+3. Buka aplikasi **Relay Live HP**.
+4. Saat pertama buka, izinkan:
+   - **Notifikasi** (untuk foreground service)
+   - **Abaikan optimasi baterai** (agar relay tidak dimatikan sistem)
 
-## Script desktop (`desktop/`)
+### 2) Siapkan PC
 
-| File | Fungsi |
-|---|---|
-| `obs_engine.py` | Engine live PC (libobs langsung, tanpa aplikasi OBS). `--hp auto` menemukan HP lewat mDNS adb atau kontrol HTTP aplikasi (port 8768) dan menyalakan relay otomatis; fallback cara lama (probe port 1935) tetap didukung. OBS harus tetap terpasang (DLL/plugin dipakai). |
-| `engine_control.py` | Server kontrol di PC (port 8770): HP bisa start/stop `obs_engine.py`. Default mode `relay` (encode di HP); mode `direct` (PC push langsung ke platform, API desktop saja) dan `test=<file.flv>` (rekam 15 detik, tidak live) juga tersedia. |
-| `start-relay.bat` | **Start cepat di desktop**: meminta UAC (Administrator, untuk Game Capture), menyalakan `engine_control.py` **di background tanpa jendela** (pythonw, port 8770) bila belum jalan, lalu menampilkan status relay di HP. |
-| `stop-relay.bat` | Hentikan engine lalu server background port 8770. |
-| `engine-control.bat` | Jalankan `engine_control.py` di background saja (elevated, tanpa jendela). |
-| `relay_phone.py` | Kontrol relay HP dari desktop: `status`, `start`, `stop`, `add`, `remove`, `clear`, `config k=v`, `log`, `engine-status/start/stop`. |
-| `live-hp.bat` | Jalankan engine lewat relay HP: `--hp <IP-HP> --bitrate 4000`. |
-| `live.bat` | Jalankan engine langsung ke platform (tanpa HP). |
-| `relay.sh` | Script relay Termux lama (referensi). |
-| `RELAY-NATIVE.md` | Catatan migrasi Termux → aplikasi native. |
+Syarat di PC:
+- OBS Studio terpasang (DLL/plugin OBS dipakai oleh `obs_engine.py`).
+- Python 3 terpasang.
+- ADB/platform-tools (opsional, untuk deteksi IP HP via USB/TCP).
+- PC dan HP satu jaringan (WiFi/LAN yang sama) untuk mode relay.
 
-## Cara pakai
+File script PC ada di folder `desktop/`:
+- `engine_control.py` (server kontrol engine, port 8770)
+- `obs_engine.py` (engine OBS/libobs)
+- `start-relay.bat` / `stop-relay.bat` / `engine-control.bat`
 
-1. Di PC jalankan **`desktop\start-relay.bat`** (sekali klik) — `engine_control.py` menyala di port 8770.
-2. Di HP buka **Relay Live HP** → tab **TUJUAN** → tambah URL RTMP platform (server + stream key dari dashboard masing-masing, via salin-tempel).
-3. Di HP tekan **Jalankan Engine — Encode di HP** (atau `relay_phone.py engine-start` / `live-hp.bat` di PC). HP yang menjalankan `obs_engine.py`, meng-encode, dan push ke semua tujuan.
+## Cara Pakai
 
-URL yang ditempel di OBS/`obs_engine.py` tersedia di kartu URL PC aplikasi: `rtmp://<IP-HP>:1935/live/<key-lokal>` (default `.../live/tes`).
+### A. Pakai dari aplikasi HP (disarankan)
+
+1. **Jalankan engine control di PC**
+   - Jalankan `desktop\engine-control.bat` (disarankan **Run as Administrator** untuk Game Capture).
+   - Pastikan port 8770 aktif: buka `http://127.0.0.1:8770/status`.
+
+2. **Buka app Relay Live HP di HP**
+   - Cek IP HP muncul di aplikasi.
+   - Pastikan HP dan PC satu jaringan.
+
+3. **Tambah tujuan streaming**
+   - Buka tab **TUJUAN**.
+   - Tambah URL RTMP lengkap (contoh): `rtmp://a.rtmp.youtube.com/live2/STREAM_KEY`
+   - Bisa pakai tombol paste/clipboard.
+   - Toggle ON/OFF untuk mengaktifkan/nonaktifkan tujuan tanpa menghapus.
+
+4. **Atur setting (opsional)**
+   - Tab **SETTING**:
+     - Encoder: `AUTO` / `MEDIACODEC` (GPU HP) / `LIBX264` (CPU)
+     - Mode: `ENCODE` / `COPY`
+     - Skala/FPS/Bitrate/Preset sesuai kebutuhan
+     - Filter Video tampil saat encoder CPU (libx264); disembunyikan saat GPU (mediacodec)
+   - Default stream key lokal PC->HP: `streampx` (port 1935)
+
+5. **Jalankan engine PC dari HP**
+   - Di tab Relay, tekan tombol **Jalankan Engine - Encode di HP**.
+   - App akan memanggil engine control PC (`/start`) dengan key/parameter.
+
+6. **Mulai relay**
+   - Tekan **START/MULAI RELAY** di app.
+   - Status akan berubah dari `menunggu PC` menjadi aktif saat stream dari PC masuk.
+
+7. **Stop**
+   - Stop relay dari app.
+   - Stop engine PC dari app atau jalankan `desktop\stop-relay.bat`.
+
+### B. Pakai manual via browser/API HP (debug)
+
+Server kontrol HP: `http://<IP-HP>:8768/`
+
+Contoh:
+- Status: `http://<IP-HP>:8768/status.json`
+- Log: `http://<IP-HP>:8768/log.txt`
+- Start: `POST /start`
+- Stop: `POST /stop`
+- Tambah tujuan: `/add?url=rtmp://...`
+- Clear: `/clear`
+- Config: `/config?encoder=auto&bitrate=6000&fps=30&scale=1080v`
+
+### C. Pakai script desktop
+
+- `start-relay.bat` : start engine control (background) + cek status relay HP.
+- `engine-control.bat` : jalankan server kontrol engine PC (port 8770).
+- `stop-relay.bat` : stop engine.
+- `relay_phone.py` : kontrol relay HP dari PC (`status/start/stop/add/remove/config/log`).
+
+## Catatan Penting
+
+- **PC & HP harus satu jaringan**.
+- Jika tombol START di HP tidak bisa jalan, pastikan:
+  1. Engine PC sudah running (`http://127.0.0.1:8770/status`)
+  2. Ada URL tujuan aktif di tab TUJUAN
+  3. Stream key lokal HP sama dengan yang dipakai engine (`streampx` default)
+- **OBS setting**: script engine mengikuti setting OBS (encoder/bitrate/preset/resolusi) secara default (tanpa override hardcode).
+- Untuk performa, relay biner (mediacodec) di HP biasanya paling ringan.
 
 ## Build Android
 
-Syarat: JDK 17 + Android SDK 35. Di mesin pengembangan ini toolchain ada di `D:\apk tools\toolchain` (`env.ps1` menyiapkan `JAVA_HOME`/`ANDROID_HOME`).
+Syarat: JDK 17 + Android SDK 35.
 
 ```powershell
 cd relay-live-hp
 . "D:\apk tools\toolchain\env.ps1"   # sesuaikan path toolchain kamu
-$env:RELAY_KEYSTORE = "D:\path\debug.keystore"  # keystore TIDAK ikut repo
+$env:RELAY_KEYSTORE = "D:\path\debug.keystore"  # keystore tidak ikut repo
+.\gradlew.bat assembleDebug
+# APK debug: app\build\outputs\apk\debug\app-debug.apk
+```
+
+Build release:
+
+```powershell
 .\gradlew.bat assembleRelease
 # APK: app\build\outputs\apk\release\app-release.apk
 ```
 
-Build debug biasa (`.\gradlew.bat assembleDebug`) memakai signing debug bawaan. APK release resmi tersedia di halaman [Releases](../../releases) (arm64-v8a saja).
+## Keamanan & Privasi
 
-Catatan build: POM varian maintained FFmpegKit tidak menyertakan dependensi `smart-exception-java`, jadi proyek menyatakannya eksplisit di `app/build.gradle.kts`.
-
-## Keamanan & privasi
-
-- Stream key platform hanya hidup di aplikasi HP (SharedPreferences) dan profil OBS di PC — **tidak ada di repo ini**.
-- Server kontrol (HP 8768, PC 8770) hanya untuk LAN rumah; jangan expose ke internet.
-- Repo ini tidak berisi keystore; release APK ditandatangani keystore lokal penulis.
+- Stream key platform disimpan lokal di HP (SharedPreferences) dan/atau profil OBS di PC — **tidak disimpan di repo**.
+- Server kontrol (HP 8768, PC 8770) untuk LAN lokal; jangan expose ke internet publik.
+- Keystore tidak ikut repo.
 
 ## Lisensi
 
