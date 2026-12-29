@@ -321,50 +321,9 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="tes"):
         encoder = old if old and obs.ptr("obs_get_encoder_codec", old) else "obs_x264"
         print(f"Encoder diganti ke {encoder} (pilihan di profile tidak tersedia)")
 
-    # MODE RELAY (ke HP): PC HANYA transport encode ringan (bitrate rendah)
-    # supaya PC tidak terbebani encode berat. Encode FINAL ke platform dilakukan
-    # di HP (aplikasi Relay Live HP). Ini inti arsitektur relay.
-    # Prioritas encoder: Intel QSV (GPU Intel) > NVENC > AMD AMF > x264 CPU.
-    if phone:
-        qsv = "obs_qsv11_v2" if obs.ptr("obs_get_encoder_codec", "obs_qsv11_v2") else (
-            "obs_qsv11" if obs.ptr("obs_get_encoder_codec", "obs_qsv11") else "")
-        nvenc = "obs_nvenc_h264_tex" if obs.ptr("obs_get_encoder_codec", "obs_nvenc_h264_tex") else (
-            "jim_nvenc" if obs.ptr("obs_get_encoder_codec", "jim_nvenc") else "")
-        amf = "h264_texture_amf" if obs.ptr("obs_get_encoder_codec", "h264_texture_amf") else ""
-        if qsv:
-            encoder = qsv
-            video_set = {
-                "bitrate": max(500, int(bitrate)),
-                "rate_control": "CBR",
-                "keyint_sec": 2,
-                "target_usage": "speed",
-                "profile": "main",
-            }
-        elif nvenc:
-            encoder = nvenc
-            video_set = {
-                "bitrate": max(500, int(bitrate)),
-                "rate_control": "CBR",
-                "keyint_sec": 2,
-                "preset": "p1",
-            }
-        elif amf:
-            encoder = amf
-            video_set = {
-                "bitrate": max(500, int(bitrate)),
-                "rate_control": "CBR",
-                "keyint_sec": 2,
-            }
-        else:
-            encoder = "obs_x264"
-            video_set = {
-                "bitrate": max(500, int(bitrate)),
-                "rate_control": "CBR",
-                "keyint_sec": 2,
-                "preset": "ultrafast" if int(bitrate) > 6000 else "veryfast",
-            }
-        print(f"[RELAY] PC transport-encode: {encoder} {video_set['bitrate']}kbps "
-              f"(encode final di HP)")
+    # Pakai setting encoder/bitrate/preset dari OBS (tidak di-override/hardcode).
+    # Server/key relay tetap diarahkan ke HP saat mode --hp.
+    print(f"[OBS] Pakai setting OBS: encoder={encoder} bitrate={video_set.get('bitrate', '?')} preset={video_set.get('preset', '-') }")
 
     venc = obs.ptr("obs_video_encoder_create", encoder, "video", obs.data(video_set), None)
     aenc = obs.ptr("obs_audio_encoder_create", "ffmpeg_aac", "audio",
