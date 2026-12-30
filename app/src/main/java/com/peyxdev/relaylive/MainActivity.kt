@@ -623,15 +623,29 @@ private fun RelayTab(
                     color = MUTED, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = onEngineStartRelay,
-                    enabled = !engineRunning,
-                    colors = ButtonDefaults.buttonColors(containerColor = RED),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                ) {
-                    Text("▶  JALANKAN ENGINE", fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp, letterSpacing = 0.4.sp)
+                if (!engineRunning) {
+                    Button(
+                        onClick = onEngineStartRelay,
+                        colors = ButtonDefaults.buttonColors(containerColor = RED),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Text("\u25b6  JALANKAN ENGINE", fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp, letterSpacing = 0.4.sp)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onEngineStop,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        border = BorderStroke(1.5.dp, RED),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = SURFACE, contentColor = Color(0xFFFF6B61)
+                        ),
+                    ) {
+                        Text("\u25a0  HENTIKAN ENGINE", color = Color(0xFFFF6B61),
+                            fontWeight = FontWeight.Bold, fontSize = 12.5.sp, letterSpacing = 0.4.sp)
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -639,16 +653,6 @@ private fun RelayTab(
                         "lalu meneruskannya ke semua tujuan. PC tetap fokus untuk game.",
                     color = MUTED, fontSize = 11.sp, lineHeight = 16.sp,
                 )
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onEngineStop,
-                    enabled = engineRunning,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Text("■  Berhenti", color = TEXT, fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold)
-                }
                 Spacer(Modifier.height(8.dp))
                 Text(engineBase, color = MUTED, fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace)
