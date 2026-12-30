@@ -411,7 +411,7 @@ fun AppScreen(activity: MainActivity) {
                         val key = java.net.URLEncoder.encode(cfg.localKey, "UTF-8")
                         engineAction(
                             "/start?mode=relay&bitrate=4000&width=0&height=0&key=$key$hp",
-                            "Engine PC dijalankan — encode di HP",
+                            "Engine PC dijalankan",
                         )
                     },
                     onEngineStop = { engineAction("/stop", "Engine PC dihentikan") },
@@ -613,9 +613,9 @@ private fun RelayTab(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when {
-                        engineRunning -> "obs_engine.py berjalan di PC${enginePid?.let { " (PID $it)" } ?: ""} — HP meng-encode stream-nya."
-                        engineReachable -> "HP menjalankan obs_engine.py langsung di PC, encode tetap di HP:"
-                        else -> "Jalankan engine-control.bat di PC agar HP bisa menyalakan obs_engine.py."
+                        engineRunning -> "Engine berjalan di PC${enginePid?.let { " (PID $it)" } ?: ""}."
+                        engineReachable -> "Engine siap dijalankan dari HP."
+                        else -> "Jalankan engine-control.bat di PC agar HP bisa menyalakan engine."
                     },
                     color = MUTED, fontSize = 12.sp, lineHeight = 17.sp,
                 )
@@ -627,14 +627,13 @@ private fun RelayTab(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {
-                    Text("▶  JALANKAN ENGINE — ENCODE DI HP", fontWeight = FontWeight.Bold,
+                    Text("▶  JALANKAN ENGINE", fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp, letterSpacing = 0.4.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "HP langsung menjalankan obs_engine.py di PC. Engine hanya render scene " +
-                        "dan mengirim stream ringan ke HP; HP yang meng-encode lalu push ke platform. " +
-                        "PC fokus game, tidak perlu membuka OBS manual.",
+                    "HP menjalankan engine di PC dan menerima stream darinya, " +
+                        "lalu meneruskannya ke semua tujuan. PC tetap fokus untuk game.",
                     color = MUTED, fontSize = 11.sp, lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(10.dp))
@@ -684,38 +683,12 @@ private fun RelayTab(
                 Text(statusDesc, color = MUTED, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
 
-                // Relay murni: semua ikut sumber PC (tanpa encode di HP)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile(
-                        "OUTPUT",
-                        "Ikut PC (COPY)",
-                        Modifier.weight(1f),
-                    )
-                    StatTile(
-                        "FRAME RATE",
-                        "Ikut PC",
-                        Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile(
-                        "BITRATE",
-                        "Asli PC",
-                        Modifier.weight(1f),
-                    )
                     StatTile(
                         "TUJUAN",
-                        "${cfg.activeUrls.size} platform",
+                        "${cfg.activeUrls.size} platform aktif",
                         Modifier.weight(1f),
                         warn = cfg.activeUrls.isEmpty(),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EncoderBadge(
-                        "RELAY COPY - TANPA ENCODE",
-                        true, true,
                     )
                 }
                 if (RelayState.statsLine.isNotEmpty()) {
@@ -1186,14 +1159,13 @@ private fun SettingTab(
             color = MUTED, fontSize = 12.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(14.dp))
 
-        SettingCard("Mode Relay (Tanpa Encode)") {
-            Text("HP hanya meneruskan stream dari PC ke platform (copy/remux).",
+        SettingCard("Relay") {
+            Text("Meneruskan stream dari PC ke platform tujuan.",
                 color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Resolusi, FPS, bitrate, dan kualitas diatur di OBS/engine PC - bukan di HP. " +
-                "Tidak ada setting encode di aplikasi ini.",
+            Text("Atur kualitas dan resolusi stream di PC (OBS/engine).",
                 color = MUTED, fontSize = 11.sp, lineHeight = 16.sp,
                 modifier = Modifier.padding(top = 6.dp))
-            Text("Kelola tujuan RTMP di tab TUJUAN.",
+            Text("Kelola tujuan di tab TUJUAN.",
                 color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(12.dp))

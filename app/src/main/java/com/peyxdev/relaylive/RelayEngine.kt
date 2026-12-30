@@ -239,7 +239,7 @@ object RelayEngine {
     fun activeEncoder(cfg: RelayConfig): String = "copy"
 
     fun infoLine(cfg: RelayConfig, activeEnc: String): String =
-        "[HP] Relay COPY/REMUX (tanpa encode) - kualitas ikut sumber PC"
+        "[HP] Relay berjalan"
 
     /**
      * Bangun argumen ffmpeg yang sama seperti run_relay() di script:
