@@ -566,7 +566,10 @@ private fun RelayTab(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // Kartu Engine PC: HP langsung menjalankan obs_engine.py di PC.
+        NetworkSpeedCard()
+        Spacer(Modifier.height(12.dp))
+
+        // Engine PC + status relay dalam satu kartu.
         Card(
             colors = CardDefaults.cardColors(containerColor = SURFACE),
             shape = RoundedCornerShape(24.dp),
@@ -649,18 +652,11 @@ private fun RelayTab(
                 Spacer(Modifier.height(8.dp))
                 Text(engineBase, color = MUTED, fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        // Kartu status
-        Card(
-            colors = CardDefaults.cardColors(containerColor = SURFACE),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth()
-                .border(1.dp, BORDER, RoundedCornerShape(24.dp)),
-        ) {
-            Column(Modifier.padding(16.dp)) {
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(1.dp).background(BORDER)
+                )
+                Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(14.dp).clip(CircleShape).background(statusColor)
@@ -771,9 +767,6 @@ private fun RelayTab(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-
-        NetworkSpeedCard()
         Spacer(Modifier.height(14.dp))
 
         if (!running) {
