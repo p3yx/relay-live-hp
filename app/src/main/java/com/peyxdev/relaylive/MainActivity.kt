@@ -699,61 +699,60 @@ private fun RelayTab(
                             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+                if (!running) {
+                    Button(
+                        onClick = {
+                            if (cfg.urls.isEmpty()) {
+                                Toast.makeText(
+                                    ctx, "Tambahkan URL RTMP tujuan dulu di tab TUJUAN",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                return@Button
+                            }
+                            try {
+                                ContextCompat.startForegroundService(
+                                    ctx,
+                                    Intent(ctx, RelayService::class.java)
+                                        .setAction(RelayService.ACTION_START),
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(ctx, "Gagal mulai: ${e.message}", Toast.LENGTH_LONG).show()
+                            }
+                            onTick()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RED),
+                    ) { Text("▶   MULAI RELAY", fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 0.8.sp) }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                ctx.startService(
+                                    Intent(ctx, RelayService::class.java)
+                                        .setAction(RelayService.ACTION_STOP)
+                                )
+                            } catch (e: Exception) {
+                            }
+                            onTick()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(1.5.dp, RED),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = SURFACE, contentColor = Color(0xFFFF6B61)
+                        ),
+                    ) { Text("■   HENTIKAN RELAY", color = Color(0xFFFF6B61), fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.6.sp) }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Kontrol HTTP tetap aktif di $controlUrl",
+                        color = MUTED, fontSize = 11.sp,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
-
-        if (!running) {
-            Button(
-                onClick = {
-                    if (cfg.urls.isEmpty()) {
-                        Toast.makeText(
-                            ctx, "Tambahkan URL RTMP tujuan dulu di tab TUJUAN",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        return@Button
-                    }
-                    try {
-                        ContextCompat.startForegroundService(
-                            ctx,
-                            Intent(ctx, RelayService::class.java)
-                                .setAction(RelayService.ACTION_START),
-                        )
-                    } catch (e: Exception) {
-                        Toast.makeText(ctx, "Gagal mulai: ${e.message}", Toast.LENGTH_LONG).show()
-                    }
-                    onTick()
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RED),
-            ) { Text("▶   MULAI RELAY", fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 0.8.sp) }
-        } else {
-            OutlinedButton(
-                onClick = {
-                    try {
-                        ctx.startService(
-                            Intent(ctx, RelayService::class.java)
-                                .setAction(RelayService.ACTION_STOP)
-                        )
-                    } catch (e: Exception) {
-                    }
-                    onTick()
-                },
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, RED),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = SURFACE, contentColor = Color(0xFFFF6B61)
-                ),
-            ) { Text("■   HENTIKAN RELAY", color = Color(0xFFFF6B61), fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.6.sp) }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Kontrol HTTP tetap aktif di $controlUrl",
-                color = MUTED, fontSize = 11.sp,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
 
         // Kartu URL PC
         Card(
