@@ -80,13 +80,13 @@ Jalankan **`RelayLiveHP.exe`** (dari Releases), atau `desktop\RelayLiveGUI.bat` 
 
 1. **Siapkan HP dulu** — buka aplikasi Relay Live HP di HP, tab **TUJUAN** tambahkan URL RTMP platform, dan pastikan PC & HP satu WiFi/LAN.
 2. **Buka panel** — dobel-klik `RelayLiveHP.exe`, klik **Yes** pada UAC Administrator. Kartu status di atas menunjukkan Engine Control (8770), Engine OBS, dan Relay HP (8768), terupdate otomatis.
-3. **Tab Relay HP → Deteksi HP** (atau isi IP HP manual). URL PC tampil setelah HP terjangkau. Atur encoder/scale/fps/bitrate/preset bila perlu, lalu **Terapkan Setting ke HP**. Tambah/hapus tujuan RTMP bisa juga dari sini.
-4. **Tab Engine PC** — pilih mode `Relay ke HP` (encode final di HP) atau `Direct ke platform` (profil OBS). Scene/profile/collection OBS dibaca otomatis (kosongkan = default OBS). Stream key lokal default `streampx` (harus sama dengan HP).
+3. **Tab Relay HP → Deteksi HP** (atau isi IP HP manual). URL PC tampil setelah HP terjangkau. Tambah/hapus tujuan RTMP bisa juga dari sini (relay di HP tanpa setting encode).
+4. **Tab Engine PC** — pilih mode `Relay ke HP` (diteruskan HP ke platform) atau `Direct ke platform` (profil OBS). Scene/profile/collection OBS dibaca otomatis (kosongkan = default OBS). Stream key lokal default `streampx` (harus sama dengan HP).
 5. **Jalankan Engine Control**, lalu **Jalankan Engine**. Engine otomatis menyalakan relay di HP; bila perlu tekan juga tombol relay di tab Relay HP. Tombol Start/Stop Engine Control, Engine, dan Relay masing-masing satu tombol toggle yang labelnya mengikuti status (▶ Jalankan/Mulai ↔ ■ Hentikan) — misalnya saat kartu Engine Control berstatus SIAP, tombolnya berubah jadi Hentikan Engine Control.
-6. **Pantau** — kartu status berubah menjadi LIVE saat stream PC masuk; tab **Detail HP & PC** menampilkan model/Android/baterai/respon HP (via ADB), encoder & output HP, uptime, serta PID/mode/scene engine. Tab **Log** untuk log engine & relay.
+6. **Pantau** — kartu status berubah menjadi LIVE saat stream PC masuk; tab **Detail HP & PC** menampilkan model/Android/baterai/respon HP (via ADB), URL PC, uptime, tujuan aktif, serta PID/mode/scene engine. Tab **Log** untuk log engine & relay.
 7. **Berhenti** — tombol toggle yang sama berubah jadi **Hentikan Engine** / **Hentikan Relay** saat berjalan; tekan untuk berhenti (atau tombol STOP di aplikasi HP).
 
-Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Setting encode tetap mengikuti OBS — panel hanya mengatur tujuan/routing dan setting encode di HP.
+Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Kualitas stream mengikuti setting OBS/engine di PC; panel hanya mengatur tujuan/routing.
 
 ### B. Pakai dari aplikasi HP
 

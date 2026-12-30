@@ -10,7 +10,7 @@ Yang bisa dilakukan dari sini:
     dengan pilihan scene/profile/collection yang dibaca dari config OBS.
     Setting encode (encoder/bitrate/preset/resolusi) mengikuti OBS — tidak
     di-override oleh panel ini.
-  - Deteksi HP, mulai/berhentikan relay di HP, atur setting encode HP,
+  - Deteksi HP, mulai/berhentikan relay di HP, mulai/berhentikan relay di HP,
     tambah/hapus tujuan RTMP, lihat log engine & log relay.
 
 Hanya memakai library standar Python (tkinter + urllib), tanpa instalasi.
@@ -338,17 +338,10 @@ class RelayGui(tk.Tk):
         data = {
             "phone_ip": self.phone_ip.get().strip(),
             "engine_mode": self.engine_mode.get(),
-            "bitrate": self.bitrate.get().strip(),
             "local_key": self.local_key.get().strip(),
             "scene": self.scene.get(),
             "profile": self.profile.get(),
             "collection": self.collection.get(),
-            "enc_encoder": self.enc_encoder.get(),
-            "enc_mode": self.enc_mode.get(),
-            "enc_scale": self.enc_scale.get(),
-            "enc_fps": self.enc_fps.get().strip(),
-            "enc_bitrate": self.enc_bitrate.get().strip(),
-            "enc_preset": self.enc_preset.get(),
         }
         try:
             SETTINGS_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False),
@@ -358,7 +351,7 @@ class RelayGui(tk.Tk):
 
     def _apply_loaded_phone_settings(self):
         # nilai tersimpan untuk HP cukup ditampilkan; pertama kali status HP
-        # diterima, _load_phone_into_form() akan menimpanya dengan nilai asli.
+        # diterima, status HP pertama akan menyelaraskan stream key lokal.
         pass
 
     def _apply_dark_titlebar(self):
@@ -430,17 +423,10 @@ class RelayGui(tk.Tk):
         c = self.cfg
         self.phone_ip = tk.StringVar(value=c.get("phone_ip", ""))
         self.engine_mode = tk.StringVar(value=c.get("engine_mode", "relay"))
-        self.bitrate = tk.StringVar(value=c.get("bitrate", "4000"))
         self.local_key = tk.StringVar(value=c.get("local_key", "streampx"))
         self.scene = tk.StringVar(value=c.get("scene", DEFAULT_OPTION))
         self.profile = tk.StringVar(value=c.get("profile", DEFAULT_OPTION))
         self.collection = tk.StringVar(value=c.get("collection", DEFAULT_OPTION))
-        self.enc_encoder = tk.StringVar(value=c.get("enc_encoder", "auto"))
-        self.enc_mode = tk.StringVar(value=c.get("enc_mode", "encode"))
-        self.enc_scale = tk.StringVar(value=c.get("enc_scale", "1080v"))
-        self.enc_fps = tk.StringVar(value=c.get("enc_fps", "30"))
-        self.enc_bitrate = tk.StringVar(value=c.get("enc_bitrate", "7000"))
-        self.enc_preset = tk.StringVar(value=c.get("enc_preset", "veryfast"))
         self.new_url = tk.StringVar()
         self.auto_log = tk.BooleanVar(value=True)
 
@@ -557,16 +543,14 @@ class RelayGui(tk.Tk):
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
         radios = tk.Frame(body, bg=SURFACE)
         radios.pack(anchor="w", pady=(6, 2))
-        ttk.Radiobutton(radios, text="Relay ke HP (encode final di HP)",
+        ttk.Radiobutton(radios, text="Relay ke HP (diteruskan ke platform)",
                         variable=self.engine_mode, value="relay").pack(anchor="w")
         ttk.Radiobutton(radios, text="Direct ke platform (profil OBS)",
                         variable=self.engine_mode, value="direct").pack(anchor="w", pady=(3, 0))
-        tk.Label(body, text="Setting encode/resolusi mengikuti OBS (tidak di-override).",
+        tk.Label(body, text="Kualitas stream mengikuti setting OBS.",
                  bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 10))
 
         self._entry_row(body, "IP HP (kosong = auto)", self.phone_ip, width=30).pack(fill="x", pady=(0, 10))
-        self._entry_row(body, "Bitrate transport PC→HP (kbps, parameter engine)",
-                        self.bitrate, width=14).pack(fill="x", pady=(0, 10))
         self._entry_row(body, "Stream key lokal PC→HP", self.local_key, width=24).pack(fill="x", pady=(0, 10))
 
         default_profile, default_collection = obs_defaults()
@@ -658,25 +642,13 @@ class RelayGui(tk.Tk):
         self.btn_relay_toggle.pack(side="left", padx=(0, 8))
         ttk.Button(btns, text="Salin URL PC", command=self._copy_pc_url).pack(side="left")
 
-        tk.Label(body, text="Setting encode HP", bg=SURFACE, fg=TEXT,
+        tk.Label(body, text="Relay", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(4, 6))
-        grid = tk.Frame(body, bg=SURFACE)
-        grid.pack(fill="x")
-        self._combo_cell(grid, 0, 0, "Encoder", self.enc_encoder,
-                         ["auto", "mediacodec", "libx264"])
-        self._combo_cell(grid, 0, 1, "Mode", self.enc_mode, ["encode", "copy"])
-        self._combo_cell(grid, 0, 2, "Preset (libx264)", self.enc_preset,
-                         ["ultrafast", "superfast", "veryfast"])
-        self._combo_cell(grid, 1, 0, "Skala", self.enc_scale,
-                         ["1080v", "1080h", "720v", "720h", "asli"])
-        self._entry_cell(grid, 1, 1, "FPS", self.enc_fps)
-        self._entry_cell(grid, 1, 2, "Bitrate HP (kbps)", self.enc_bitrate)
-        for col in range(3):
-            grid.columnconfigure(col, weight=1)
-        ttk.Button(body, text="Terapkan Setting ke HP", command=self._phone_apply_config
-                   ).pack(anchor="w", pady=(14, 0))
-        tk.Label(body, text="Filter video (Lanczos/Bilinear/Off) diatur di aplikasi HP pada encoder CPU.",
-                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(8, 0))
+        tk.Label(body, text="Stream dari PC diteruskan ke tujuan di HP. "
+                            "Atur kualitas/resolusi di PC (OBS/engine).",
+                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9), justify="left").pack(anchor="w")
+        tk.Label(body, text="Kelola tujuan RTMP di panel kanan / tab TUJUAN di HP.",
+                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(4, 0))
 
         right = self._card(wrap)
         right.pack(side="left", fill="both", expand=True)
@@ -712,9 +684,8 @@ class RelayGui(tk.Tk):
         for key, label in [
             ("status", "Status"), ("ip", "IP"), ("model", "Model HP"),
             ("android", "Android"), ("device", "Device"), ("battery", "Baterai"),
-            ("latency", "Respon HP"), ("pc_url", "URL PC"), ("encoder", "Encoder aktif"),
-            ("choice", "Pilihan encoder"), ("backend", "Backend HP"),
-            ("output", "Output HP"), ("uptime", "Uptime"), ("dests", "Tujuan aktif"),
+            ("latency", "Respon HP"), ("pc_url", "URL PC"),
+            ("uptime", "Uptime"), ("dests", "Tujuan aktif"),
             ("mode", "Mode engine"), ("pid", "PID engine"),
             ("scene", "Scene / profil"), ("args", "Argumen engine"),
             ("pcname", "Nama PC"), ("lanip", "IP LAN PC"), ("admin", "Hak akses"),
@@ -927,7 +898,7 @@ class RelayGui(tk.Tk):
 
     def _start_engine(self):
         mode = self.engine_mode.get()
-        params = {"mode": mode, "bitrate": self.bitrate.get().strip() or "4000",
+        params = {"mode": mode, "bitrate": "4000",
                   "width": "0", "height": "0"}
         if mode == "relay":
             params["hp"] = self.phone_ip.get().strip() or "auto"
@@ -992,27 +963,6 @@ class RelayGui(tk.Tk):
             return True
         self._run_bg(fn, lambda r, e: self._set_msg(
             "Relay di HP dihentikan." if not e else f"Gagal henti relay: {e}"))
-
-    def _phone_apply_config(self):
-        ip = self._known_phone_ip()
-        if not ip:
-            self._set_msg("IP HP belum terisi.")
-            return
-        params = {
-            "encoder": self.enc_encoder.get(),
-            "mode": self.enc_mode.get(),
-            "scale": self.enc_scale.get(),
-            "fps": self.enc_fps.get().strip() or "30",
-            "bitrate": self.enc_bitrate.get().strip() or "7000",
-            "preset": self.enc_preset.get(),
-        }
-        self._save_settings()
-        url = f"http://{ip}:{PHONE_PORT}/config?" + urllib.parse.urlencode(params)
-
-        def fn():
-            return json.loads(http_get(url, timeout=5))
-        self._run_bg(fn, lambda r, e: self._set_msg(
-            "Setting HP diterapkan." if not e else f"Gagal menerapkan setting: {e}"))
 
     def _add_destination(self):
         url = self.new_url.get().strip()
@@ -1178,31 +1128,13 @@ class RelayGui(tk.Tk):
 
         if phone is None:
             self.lbl_relay.configure(text="✕ HP TIDAK TERJANGKAU", fg=RED)
-            self.det_relay.configure(text="Cek IP HP / satu jaringan WiFi")
-            self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP", style="Accent.TButton")
-        else:
-            if phone.get("running") and not phone.get("waiting_for_pc"):
-                txt = f"● LIVE · {phone.get('stats') or 'terhubung PC'}"
-                color = GREEN
-            elif phone.get("running"):
-                txt = "● BERJALAN · menunggu PC"
-                color = AMBER
-            else:
-                txt = "○ BERHENTI"
-                color = MUTED
-            self.lbl_relay.configure(text=txt, fg=color)
-            # Tombol relay: satu tombol, label mengikuti status.
-            if phone.get("running"):
-                self.btn_relay_toggle.configure(text="■  Hentikan Relay", style="TButton")
-            else:
-                self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP", style="Accent.TButton")
             self.det_relay.configure(
-                text=f"{phone.get('encoder') or '—'} · {phone.get('bitrate') or '—'} kbps · "
-                     f"{len(phone.get('destinations') or [])} tujuan")
+                text=f"{len(phone.get('destinations') or [])} platform aktif")
             self.lbl_pc_url.configure(text=f"URL PC: {phone.get('pc_url', '—')}")
             if not self.phone_loaded_once:
                 self.phone_loaded_once = True
-                self._load_phone_into_form(phone)
+                if phone.get("local_key"):
+                    self.local_key.set(phone["local_key"])
             self._update_dest_list(phone.get("destinations") or [])
         self._update_detail_cards()
 
@@ -1219,12 +1151,6 @@ class RelayGui(tk.Tk):
                 results["status"] = "Berhenti"
             results["ip"] = phone.get("ip") or self._known_phone_ip() or ""
             results["pc_url"] = phone.get("pc_url") or ""
-            results["encoder"] = phone.get("encoder") or ""
-            results["choice"] = phone.get("encoder_choice") or ""
-            results["backend"] = str(phone.get("backend") or "").upper()
-            results["output"] = (f"{scale_label(phone.get('scale'))} · "
-                                 f"{phone.get('fps')} fps · {phone.get('bitrate')} kbps · "
-                                 f"preset {phone.get('preset')} · mode {phone.get('mode')}")
             results["uptime"] = self._fmt_uptime(phone.get("uptime_sec"))
             dests = phone.get("destinations") or []
             results["dests"] = f"{len(dests)} aktif" + (
@@ -1261,25 +1187,6 @@ class RelayGui(tk.Tk):
         else:
             pc.update({"status": "Engine Control tidak jalan", "mode": "—", "pid": "—"})
         self._set_fields(self.pc_fields, pc)
-
-    def _load_phone_into_form(self, phone):
-        try:
-            if phone.get("encoder_choice") in ("auto", "mediacodec", "libx264"):
-                self.enc_encoder.set(phone["encoder_choice"])
-            if phone.get("mode") in ("encode", "copy"):
-                self.enc_mode.set(phone["mode"])
-            if phone.get("scale"):
-                self.enc_scale.set(phone["scale"])
-            if phone.get("fps"):
-                self.enc_fps.set(str(phone["fps"]))
-            if phone.get("bitrate"):
-                self.enc_bitrate.set(str(phone["bitrate"]))
-            if phone.get("preset") in ("ultrafast", "superfast", "veryfast"):
-                self.enc_preset.set(phone["preset"])
-            if phone.get("local_key"):
-                self.local_key.set(phone["local_key"])
-        except Exception:
-            pass
 
     def _update_dest_list(self, urls):
         if urls == self.dest_urls:
