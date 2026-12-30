@@ -1,12 +1,12 @@
 ﻿# Relay Live HP
 
-Aplikasi Android native untuk **relay live PC -> HP -> platform**. HP menerima stream dari PC (OBS/`obs_engine.py`), lalu **meng-encode di HP** (MediaCodec / libx264) dan push ke banyak platform (TikTok, YouTube, Shopee, Twitch, Kick, Facebook, RTMP custom) sekaligus.
+Aplikasi Android native untuk **relay live PC -> HP -> platform**. HP menerima stream dari PC (OBS/`obs_engine.py`), lalu **meneruskannya apa adanya (relay copy/remux, tanpa encode di HP)** ke banyak platform (TikTok, YouTube, Shopee, Twitch, Kick, Facebook, RTMP custom) sekaligus.
 
 Repo: https://github.com/p3yx/relay-live-hp
 
 ## Fitur utama
 
-- **Encode final di HP** (bukan di PC): backend `BINARY` (ffmpeg standalone di dalam APK, tanpa Termux) atau `FFmpegKit`.
+- **Relay murni tanpa encode**: stream diteruskan apa adanya (`copy`) ke semua tujuan; resolusi/FPS/bitrate mengikuti sumber PC/OBS. Backend `BINARY` (ffmpeg standalone di dalam APK, tanpa Termux).
 - **Multi tujuan**: satu stream dari PC bisa dipush ke banyak URL RTMP sekaligus.
 - **Kontrol dari HP**: tab Relay / Tujuan / Setting.
 - **Engine PC dari HP**: aplikasi bisa menjalankan `obs_engine.py` di PC lewat `engine_control.py` (port 8770).
@@ -22,12 +22,12 @@ Repo: https://github.com/p3yx/relay-live-hp
 
 ```
 PC (OBS scene/source + obs_engine.py/libobs)
-  -- RTMP transport ringan ke HP -->  HP: Relay Live HP (encode di HP)
+  -- RTMP dari PC -->  HP: Relay Live HP (relay copy, tanpa encode)
   -- RTMP tee multi-tujuan --------->  YouTube / TikTok / Shopee / Twitch / dll
 ```
 
 - PC menyiapkan scene/game capture (OBS/libobs). 
-- HP menerima RTMP lokal dan melakukan encode + push ke platform.
+- HP menerima RTMP lokal lalu meneruskannya (copy) ke platform.
 
 ## Instalasi
 
@@ -104,13 +104,9 @@ Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Setting 
    - Bisa pakai tombol paste/clipboard.
    - Toggle ON/OFF untuk mengaktifkan/nonaktifkan tujuan tanpa menghapus.
 
-4. **Atur setting (opsional)**
-   - Tab **SETTING**:
-     - Encoder: `AUTO` / `MEDIACODEC` (GPU HP) / `LIBX264` (CPU)
-     - Mode: `ENCODE` / `COPY`
-     - Skala/FPS/Bitrate/Preset sesuai kebutuhan
-     - Filter Video tampil saat encoder CPU (libx264); disembunyikan saat GPU (mediacodec)
-   - Default stream key lokal PC->HP: `streampx` (port 1935)
+4. **Setting di HP**
+   - Tidak ada setting encode di HP (relay copy). Atur resolusi/FPS/bitrate/preset di OBS/engine PC.
+   - Tab **SETTING** hanya berisi koneksi PC->HP (port lokal & stream key, default `streampx` port 1935).
 
 5. **Jalankan engine PC dari HP**
    - Di tab Relay, tekan tombol **Jalankan Engine - Encode di HP**.

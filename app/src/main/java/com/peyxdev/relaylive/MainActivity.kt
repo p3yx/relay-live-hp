@@ -684,17 +684,16 @@ private fun RelayTab(
                 Text(statusDesc, color = MUTED, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
 
-                // Baris statistik 2x2
+                // Relay murni: semua ikut sumber PC (tanpa encode di HP)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
                         "OUTPUT",
-                        if (cfg.mode == "copy") "Ikut PC (COPY)" else cfg.scaleLabel()
-                            .substringBefore(" ("),
+                        "Ikut PC (COPY)",
                         Modifier.weight(1f),
                     )
                     StatTile(
                         "FRAME RATE",
-                        if (cfg.mode == "copy") "Ikut PC" else "${cfg.fps} fps",
+                        "Ikut PC",
                         Modifier.weight(1f),
                     )
                 }
@@ -702,7 +701,7 @@ private fun RelayTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
                         "BITRATE",
-                        if (cfg.mode == "copy") "Asli PC" else "${cfg.bitrate} kbps",
+                        "Asli PC",
                         Modifier.weight(1f),
                     )
                     StatTile(
@@ -713,28 +712,10 @@ private fun RelayTab(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-
-                // Badge encoder: saat relay jalan pakai encoder aktual;
-                // saat berhenti ikuti pilihan setting (hasil deteksi).
-                val shownEncoder = when {
-                    running -> RelayState.activeEncoder
-                    !RelayState.encodersChecked -> ""
-                    else -> RelayEngine.activeEncoder(cfg)
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EncoderBadge(
-                        "MEDIACODEC",
-                        RelayState.encodersChecked && RelayState.hasMediacodec,
-                        shownEncoder == "h264_mediacodec",
-                    )
-                    EncoderBadge(
-                        "LIBX264",
-                        RelayState.encodersChecked && RelayState.hasLibx264,
-                        shownEncoder == "libx264",
-                    )
-                    EncoderBadge(
-                        "PILIHAN: ${cfg.encoder.uppercase()}",
-                        true, false,
+                        "RELAY COPY - TANPA ENCODE",
+                        true, true,
                     )
                 }
                 if (RelayState.statsLine.isNotEmpty()) {
@@ -1191,12 +1172,9 @@ private fun SettingTab(
     engineBase: String,
     onEngineBase: (String) -> Unit,
 ) {
-    var fpsText by remember(cfg.fps) { mutableStateOf(cfg.fps.toString()) }
-    var bitrateText by remember(cfg.bitrate) { mutableStateOf(cfg.bitrate.toString()) }
     var portText by remember(cfg.localPort) { mutableStateOf(cfg.localPort.toString()) }
     var keyText by remember(cfg.localKey) { mutableStateOf(cfg.localKey) }
     var engineBaseText by remember(engineBase) { mutableStateOf(engineBase) }
-    val isGpuEncoder = RelayEngine.activeEncoder(cfg) == "h264_mediacodec"
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -1208,120 +1186,17 @@ private fun SettingTab(
             color = MUTED, fontSize = 12.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(14.dp))
 
-        SettingCard("Mode & Encoder") {
-            FieldLabel("ENGINE RELAY")
-            ChipRow(
-                listOf(
-                    "binary" to "BINARY — standalone (1080p halus)",
-                    "ffmpegkit" to "FFmpegKit (bawaan)",
-                ),
-                cfg.backend,
-            ) { onChange(cfg.copy(backend = it)) }
-            Text(
-                "BINARY menjalankan binary ffmpeg (build Android) yang ditanam di aplikasi — " +
-                    "standalone, tanpa aplikasi Termux. Pipeline sama seperti script Termux.",
-                color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
-                lineHeight = 16.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            FieldLabel("MODE")
-            ChipRow(
-                listOf("encode" to "ENCODE — ubah kualitas di HP", "copy" to "COPY — teruskan apa adanya"),
-                cfg.mode,
-            ) { onChange(cfg.copy(mode = it)) }
-            if (cfg.mode == "encode") {
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("ENCODER")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("AUTO", cfg.encoder == "auto") { onChange(cfg.copy(encoder = "auto")) }
-                    Chip("LIBX264", cfg.encoder == "libx264") { onChange(cfg.copy(encoder = "libx264")) }
-                    Chip("MEDIACODEC", cfg.encoder == "mediacodec") { onChange(cfg.copy(encoder = "mediacodec")) }
-                }
-                Text("AUTO memakai mediacodec (hardware HP) jika tersedia.",
-                    color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("HW DECODE (MEDIACODEC)")
-                ChipRow(
-                    listOf("1" to "ON — decode hardware, lebih ringan", "0" to "OFF — decode software"),
-                    if (cfg.hwaccel) "1" else "0",
-                ) { onChange(cfg.copy(hwaccel = it == "1")) }
-                Text("ON meringankan CPU HP secara besar — disarankan ON.",
-                    color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-            } else {
-                Spacer(Modifier.height(10.dp))
-                Text("COPY tidak mengubah resolusi, fps, maupun bitrate dari PC.",
-                    color = MUTED, fontSize = 11.sp)
-            }
+        SettingCard("Mode Relay (Tanpa Encode)") {
+            Text("HP hanya meneruskan stream dari PC ke platform (copy/remux).",
+                color = TEXT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Resolusi, FPS, bitrate, dan kualitas diatur di OBS/engine PC - bukan di HP. " +
+                "Tidak ada setting encode di aplikasi ini.",
+                color = MUTED, fontSize = 11.sp, lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 6.dp))
+            Text("Kelola tujuan RTMP di tab TUJUAN.",
+                color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(12.dp))
-
-        if (cfg.mode == "encode") {
-            SettingCard("Kualitas Video") {
-                FieldLabel("RESOLUSI OUTPUT HP")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("1080×1920 Vertikal", cfg.scale == "1080v") { onChange(cfg.copy(scale = "1080v")) }
-                    Chip("1920×1080 Horizontal", cfg.scale == "1080h") { onChange(cfg.copy(scale = "1080h")) }
-                    Chip("720×1280 Vertikal", cfg.scale == "720v") { onChange(cfg.copy(scale = "720v")) }
-                    Chip("1280×720 Horizontal", cfg.scale == "720h") { onChange(cfg.copy(scale = "720h")) }
-                    Chip("Asli (ikut PC)", cfg.scale == "asli") { onChange(cfg.copy(scale = "asli")) }
-                }
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("FRAME RATE")
-                ChipRow(listOf("30" to "30 fps", "60" to "60 fps"), cfg.fps.toString()) {
-                    val v = it.toIntOrNull() ?: 60
-                    fpsText = v.toString()
-                    onChange(cfg.copy(fps = v))
-                }
-                Spacer(Modifier.height(8.dp))
-                RelayField(fpsText, "FPS kustom") { value ->
-                    fpsText = value.filter { it.isDigit() }.take(3)
-                    fpsText.toIntOrNull()?.takeIf { it in 10..120 }?.let {
-                        onChange(cfg.copy(fps = it))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("BITRATE (KBPS)")
-                RelayField(bitrateText, "6500") { value ->
-                    bitrateText = value.filter { it.isDigit() }.take(6)
-                    bitrateText.toIntOrNull()?.takeIf { it in 200..30000 }?.let {
-                        onChange(cfg.copy(bitrate = it))
-                    }
-                }
-                Text("4500 untuk 720p60 · 6500–8000 untuk 1080p60.",
-                    color = MUTED, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("PRESET CPU - KHUSUS LIBX264")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("fast", cfg.preset == "fast") { onChange(cfg.copy(preset = "fast")) }
-                    Chip("faster", cfg.preset == "faster") { onChange(cfg.copy(preset = "faster")) }
-                    Chip("veryfast - jernih", cfg.preset == "veryfast") { onChange(cfg.copy(preset = "veryfast")) }
-                    Chip("superfast - seimbang", cfg.preset == "superfast") { onChange(cfg.copy(preset = "superfast")) }
-                    Chip("ultrafast - ringan", cfg.preset == "ultrafast") { onChange(cfg.copy(preset = "ultrafast")) }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        if (!isGpuEncoder) {
-            SettingCard("Filter Video") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("Lanczos", cfg.filter == "lanczos") { onChange(cfg.copy(filter = "lanczos")) }
-                    Chip("Bilinear", cfg.filter == "bilinear") { onChange(cfg.copy(filter = "bilinear")) }
-                    Chip("Off", cfg.filter == "off") { onChange(cfg.copy(filter = "off")) }
-                }
-                Text("Lanczos: sharp tapi CPU lebih",
-                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-                Text("Bilinear: seimbang (default)",
-                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-                Text("Off: tanpa filter scaler",
-                    color = MUTED, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
 
         SettingCard("Koneksi PC → HP") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),

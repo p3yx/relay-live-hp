@@ -27,7 +27,7 @@ data class RelayConfig(
     val backend: String = "binary",       // "binary" (standalone di APK) | "ffmpegkit"; "termux" lama dinormalisasi
     val urls: List<String> = emptyList(),
     val disabled: List<String> = emptyList(),
-    val filter: String = "bilinear",      // "lanczos" | "bilinear" | "off"
+    val filter: String = "bilinear",      // lanczos | bilinear | sharpen | sharpen2 | denoise | off
 ) {
     /** URL yang benar-benar aktif (dijalankan ke output). */
     val activeUrls: List<String>
@@ -44,8 +44,11 @@ data class RelayConfig(
     }
 
     fun filterLabel() = when (filter) {
-        "lanczos" -> "Lanczos (sharp, CPU lebih)"
+        "lanczos" -> "Lanczos (tajam, CPU lebih)"
         "bilinear" -> "Bilinear (default, seimbang)"
+        "sharpen" -> "Lanczos + Sharpen ringan"
+        "sharpen2" -> "Lanczos + Sharpen kuat"
+        "denoise" -> "Denoise ringan + Sharpen"
         "off" -> "Off (tanpa filter)"
         else -> "Bilinear"
     }
@@ -233,107 +236,18 @@ object RelayEngine {
 
     /** Padanan get_active_encoder() di script. Backend binary selalu punya
      * mediacodec (ffmpeg standalone), tidak bergantung deteksi FFmpegKit. */
-    fun activeEncoder(cfg: RelayConfig): String = when {
-        cfg.encoder == "libx264" -> "libx264"
-        isBinaryBackend(cfg) -> "h264_mediacodec"
-        cfg.encoder == "mediacodec" && RelayState.hasMediacodec -> "h264_mediacodec"
-        cfg.encoder == "auto" && RelayState.hasMediacodec -> "h264_mediacodec"
-        else -> "libx264"
-    }
+    fun activeEncoder(cfg: RelayConfig): String = "copy"
 
-    fun infoLine(cfg: RelayConfig, activeEnc: String): String = when {
-        cfg.mode == "copy" -> "[HP] Mode COPY (resolusi & fps ikut PC)"
-        activeEnc == "h264_mediacodec" ->
-            "[HP] Hardware Encode (mediacodec) | ${cfg.scaleLabel()} | ${cfg.fps}fps @ ${cfg.bitrate}kbps"
-        else ->
-            "[HP] Software Encode (libx264 / ${cfg.preset}) | ${cfg.scaleLabel()} | ${cfg.fps}fps @ ${cfg.bitrate}kbps"
-    }
-
-    private fun vfArgs(
-        cfg: RelayConfig, binaryBackend: Boolean = false,
-    ): List<String> {
-        val scale = cfg.scale
-        val hwaccel = cfg.hwaccel && cfg.mode == "encode" && !binaryBackend
-        val useLanczos = cfg.filter == "lanczos"
-        val useOff = cfg.filter == "off"
-
-        val dim = when (scale) {
-            "1080v" -> 1080 to 1920
-            "1080h" -> 1920 to 1080
-            "720v" -> 720 to 1280
-            "720h" -> 1280 to 720
-            else -> null
-        }
-
-        if (dim == null) {
-            // Tanpa scale + HW decode + encoder mediacodec (FFmpegKit): jalur
-            // surface-direct — TANPA filter/format conversion (zero-copy).
-            if (hwaccel && /* mediacodecEnc */ true) return emptyList()
-            // Jika filter OFF, jangan paksa format=nv12 biar libx264 bisa jalan
-            if (useOff) {
-                // Tanpa filter sama sekali (hanya setsar)
-                return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
-            }
-            // Binary standalone dengan mediacodec: wajib format=nv12 anti rainbow
-            if (binaryBackend) return listOf("-vf", "format=nv12")
-            // FFmpegKit fallback
-            return if (hwaccel) listOf("-vf", "format=yuv420p") else emptyList()
-        }
-
-        val (w, h) = dim
-        val flags = if (useLanczos) "lanczos" else "bilinear"
-
-        // Konversi format tergantung filter dan backend
-        val conv = when {
-            binaryBackend && /* mediacodecEnc */ true -> ",format=nv12"
-            useOff -> ""
-            hwaccel -> ",format=yuv420p"
-            else -> ""
-        }
-
-        // Jika filter OFF, lewati flags dan setsar bisa dikurangi
-        val vf = if (useOff) "scale=$w:$h" else "scale=$w:$h:flags=$flags,setsar=1"
-        return listOf("-vf", vf + conv, "-s", "${w}x$h")
-    }
+    fun infoLine(cfg: RelayConfig, activeEnc: String): String =
+        "[HP] Relay COPY/REMUX (tanpa encode) - kualitas ikut sumber PC"
 
     /**
      * Bangun argumen ffmpeg yang sama seperti run_relay() di script:
      * listen RTMP lokal, lalu tee FLV ke semua URL tujuan.
      */
     fun buildArgs(cfg: RelayConfig, activeEnc: String): Array<String> {
-        val keyint = cfg.fps * 2
-        val bufSize = cfg.bitrate * 2
-        val fpsFlag = listOf("-fps_mode", "cfr")
-        // Flag -hwaccel hanya untuk backend FFmpegKit; binary standalone memakai
-        // jalur mediacodec bawaannya sendiri seperti script asli (tanpa flag).
-        val binaryBackend = isBinaryBackend(cfg)
-        val useHwaccel = cfg.hwaccel && cfg.mode == "encode" && !binaryBackend
-
-        val encodeArgs: List<String> = when {
-            cfg.mode == "copy" -> listOf("-c:v", "copy", "-c:a", "copy")
-            activeEnc == "h264_mediacodec" -> vfArgs(cfg, binaryBackend) + listOf(
-                "-c:v", "h264_mediacodec",
-                "-b:v", "${cfg.bitrate}k",
-                "-maxrate", "${cfg.bitrate}k",
-                "-bufsize", "${bufSize}k",
-                "-g", keyint.toString(),
-                "-r", cfg.fps.toString(),
-            ) + fpsFlag + listOf("-c:a", "copy")
-            else -> vfArgs(cfg, binaryBackend) + listOf(
-                "-c:v", "libx264",
-                "-preset", cfg.preset,
-                "-tune", "zerolatency",
-                "-profile:v", "high",
-                "-pix_fmt", "yuv420p",
-                "-b:v", "${cfg.bitrate}k",
-                "-maxrate", "${cfg.bitrate}k",
-                "-bufsize", "${bufSize}k",
-                "-g", keyint.toString(),
-                "-keyint_min", keyint.toString(),
-                "-sc_threshold", "0",
-                "-r", cfg.fps.toString(),
-            ) + fpsFlag + listOf("-c:a", "copy")
-        }
+        // Relay murni: copy/remux TANPA encode. Resolusi/fps/bitrate ikut sumber PC.
+        val encodeArgs: List<String> = listOf("-c:v", "copy", "-c:a", "copy")
 
         val dests = cfg.activeUrls
         val opsi = if (dests.size > 1) "f=flv:onfail=ignore" else "f=flv"
@@ -345,10 +259,6 @@ object RelayEngine {
             "-stats",
             "-fflags", "+genpts",
         )
-        if (useHwaccel) {
-            // Decode hardware: beban CPU turun besar, jalur mediacodec penuh.
-            args.addAll(listOf("-hwaccel", "mediacodec"))
-        }
         args.addAll(
             listOf(
                 "-f", "flv",
