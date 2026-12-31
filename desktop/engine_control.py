@@ -94,15 +94,28 @@ def start_engine(params):
 def stop_engine():
     global proc
     with lock:
+        pid = proc.pid if proc is not None else None
         if not engine_running():
+            proc = None
             return {"ok": True, "already_stopped": True}
-        pid = proc.pid
-        proc.terminate()
+        if os.name == "nt":
+            # Hentikan seluruh tree (obs_engine + anak CEF/browser) tanpa jendela.
+            try:
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                               capture_output=True, text=True, errors="ignore",
+                               timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        else:
+            proc.terminate()
         try:
             proc.wait(timeout=6)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5)
+            try:
+                proc.kill()
+            except OSError:
+                pass
         proc = None
         return {"ok": True, "stopped_pid": pid}
 

@@ -86,8 +86,9 @@ Mk $env:RLH_LNK_DESKTOP $env:RLH_EXE ""
 Mk $env:RLH_LNK_START $env:RLH_EXE ""
 Mk $env:RLH_LNK_UNINST $env:RLH_UNINST "--uninstall"
 """
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                    "-Command", ps], env=env, capture_output=True, timeout=60)
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-Command", ps], env=env, capture_output=True, timeout=60,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if WIN else 0)
 
 
 def _register_uninstall(dest):

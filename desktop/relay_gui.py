@@ -630,11 +630,9 @@ class RelayGui(tk.Tk):
         self.btn_restart = self._button(rbody, text="⟳  Restart Engine",
                                         width=30, command=self._restart_engine)
         self.btn_restart.pack(fill="x", pady=(0, 16))
-        self._button(rbody, text="Buka status engine (browser)", width=30,
-                   command=lambda: self._open_url(f"http://127.0.0.1:{ENGINE_PORT}/status")
-                   ).pack(fill="x", pady=(0, 8))
-        self._button(rbody, text="Buka folder log", width=30,
-                   command=self._open_folder).pack(fill="x")
+        tk.Label(rbody, text="Status & log engine tersedia di tab Detail HP & PC dan Log.",
+                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9),
+                 justify="left").pack(anchor="w")
 
     def _refresh_scenes(self):
         for child in self.scene_combo_holder.winfo_children():
@@ -777,6 +775,24 @@ class RelayGui(tk.Tk):
 
     def _adb_done(self, info):
         self.adb_info = info or {}
+        try:
+            box = self.engine_status_text
+            box.delete("1.0", "end")
+            if self.engine_mode.get() == "direct":
+                mode = "Direct (PC -> platform, tanpa Engine Control)"
+            else:
+                mode = "Relay (PC -> HP -> platform)"
+            st = engine or {}
+            lines = [
+                f"Mode          : {mode}",
+                f"Engine        : {'BERJALAN' if st.get('running') else 'BERHENTI'}"
+                + (f" (PID {st.get('pid')}, {st.get('uptime_sec', 0)} dtk)" if st.get('running') else ""),
+                f"Engine Control: {'BERJALAN' if self.last_engine is not None and self.engine_mode.get() != 'direct' else 'TIDAK DIPERLUKAN / MATI'}",
+                f"Relay HP      : {'BERJALAN' if phone and phone.get('running') else 'BERHENTI / TIDAK TERJANGKAU'}",
+            ]
+            box.insert("end", "\n".join(lines))
+        except Exception:
+            pass
         self._update_detail_cards()
 
     # --------------------------------------------------------------- tab Log
@@ -785,6 +801,11 @@ class RelayGui(tk.Tk):
         nb.add(tab, text="Log")
         wrap = tk.Frame(tab, bg=BG)
         wrap.pack(fill="both", expand=True, padx=10, pady=10)
+
+        self.engine_status_text = tk.Text(wrap, bg=SURFACE2, fg=TEXT, relief="flat",
+                                          font=("Consolas", 9), height=4, wrap="word",
+                                          highlightbackground=BORDER, highlightthickness=1)
+        self.engine_status_text.pack(fill="x", pady=(0, 8))
 
         top = tk.Frame(wrap, bg=BG)
         top.pack(fill="x", pady=(0, 8))
@@ -891,27 +912,81 @@ class RelayGui(tk.Tk):
         else:
             self._start_control_server()
 
+    # --------------------------------------------------------- proses & stop bersih
+    @staticmethod
+    def _hidden_flag():
+        return getattr(subprocess, "CREATE_NO_WINDOW", 0) if WIN else 0
+
+    @classmethod
+    def _kill_pid_tree(cls, pid):
+        """Hentikan PID beserta anaknya (CEF/obs-browser) tanpa jendela console."""
+        try:
+            pid = int(pid)
+        except (TypeError, ValueError):
+            return
+        if pid <= 0 or pid == os.getpid():
+            return
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                           capture_output=True, text=True, errors="ignore",
+                           timeout=10, creationflags=cls._hidden_flag())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    @classmethod
+    def _hidden_ps(cls, script):
+        try:
+            return subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True, text=True, errors="ignore", timeout=20,
+                creationflags=cls._hidden_flag()).stdout or ""
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    @classmethod
+    def _pids_matching(cls, pattern):
+        if not WIN:
+            return []
+        out = cls._hidden_ps(
+            "Get-CimInstance Win32_Process | "
+            "Where-Object { $_.Name -match 'python' -and "
+            f"$_.CommandLine -match '{pattern}' }} | "
+            "Select-Object -ExpandProperty ProcessId")
+        return [int(x) for x in re.findall(r"\d+", out) if int(x) != os.getpid()]
+
+    @classmethod
+    def _obs_engine_pids(cls):
+        return cls._pids_matching(r"obs_engine\.py")
+
+    @classmethod
+    def _control_server_pids(cls):
+        return cls._pids_matching(r"engine_control\.py")
+
+    @classmethod
+    def _kill_obs_engine_processes(cls):
+        for pid in cls._obs_engine_pids():
+            cls._kill_pid_tree(pid)
+
+    @classmethod
+    def _kill_all_engine_processes(cls):
+        for pid in cls._obs_engine_pids() + cls._control_server_pids():
+            cls._kill_pid_tree(pid)
+
     def _stop_control_server(self):
         def fn():
-            # 1) hentikan obs_engine lewat API, 2) matikan proses pendengar 8770.
+            # 1) minta API stop, 2) pastikan proses engine & server 8770 benar-benar mati
             try:
                 http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=6)
             except Exception:
                 pass
             if WIN:
-                try:
-                    out = subprocess.run(
-                        ["powershell", "-NoProfile", "-Command",
-                         "(Get-NetTCPConnection -State Listen -LocalPort "
-                         f"{ENGINE_PORT} -ErrorAction SilentlyContinue | "
-                         "Select-Object -ExpandProperty OwningProcess -Unique) -join ','"],
-                        capture_output=True, text=True, errors="ignore", timeout=20).stdout
-                    for pid in re.findall(r"\d+", out or ""):
-                        if int(pid) != os.getpid():
-                            subprocess.run(["taskkill", "/PID", pid, "/F"],
-                                           capture_output=True, timeout=10)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
+                self._kill_all_engine_processes()
+                out = self._hidden_ps(
+                    "(Get-NetTCPConnection -State Listen -LocalPort "
+                    f"{ENGINE_PORT} -ErrorAction SilentlyContinue | "
+                    "Select-Object -ExpandProperty OwningProcess -Unique) -join ','")
+                for pid in re.findall(r"\d+", out):
+                    self._kill_pid_tree(pid)
             time.sleep(0.5)
             return True
         self._run_bg(fn, lambda r, e: self._set_msg(
@@ -929,8 +1004,7 @@ class RelayGui(tk.Tk):
             pyw = shutil.which("pyw") or shutil.which("pythonw")
             exe = pyw or shutil.which("python") or shutil.which("pythonw") or sys.executable
             kwargs = {"cwd": str(HERE)}
-            if pyw:
-                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            kwargs["creationflags"] = self._hidden_flag()
             subprocess.Popen([exe, "-u", str(ENGINE_CONTROL)], **kwargs)
             time.sleep(1.2)
             self._engine_status()
@@ -996,7 +1070,12 @@ class RelayGui(tk.Tk):
             self._stop_engine_direct()
             return
         def fn():
-            http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=10)
+            try:
+                http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=10)
+            except Exception:
+                pass
+            # Pastikan benar-benar berhenti walau engine jalan di proses lain
+            self._kill_obs_engine_processes()
             return True
         self._run_bg(fn, lambda r, e: self._set_msg(
             "Engine dihentikan." if not e else f"Gagal menghentikan engine: {e}"))
@@ -1047,8 +1126,7 @@ class RelayGui(tk.Tk):
             self.direct_log_file.flush()
             kwargs = {"cwd": str(HERE), "stdout": self.direct_log_file,
                       "stderr": subprocess.STDOUT}
-            if WIN:
-                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            kwargs["creationflags"] = self._hidden_flag()
             self.direct_proc = subprocess.Popen(cmd, **kwargs)
             self.direct_started_at = time.time()
             time.sleep(2)
@@ -1065,11 +1143,12 @@ class RelayGui(tk.Tk):
             proc = self.direct_proc
             self.direct_proc = None
             if proc and proc.poll() is None:
-                proc.terminate()
+                self._kill_pid_tree(proc.pid)
                 try:
                     proc.wait(timeout=6)
                 except subprocess.TimeoutExpired:
-                    proc.kill()
+                    pass
+            self._kill_all_engine_processes()
             if self.direct_log_file:
                 try:
                     self.direct_log_file.close()
@@ -1086,11 +1165,12 @@ class RelayGui(tk.Tk):
                 proc = self.direct_proc
                 self.direct_proc = None
                 if proc and proc.poll() is None:
-                    proc.terminate()
+                    self._kill_pid_tree(proc.pid)
                     try:
                         proc.wait(timeout=6)
                     except subprocess.TimeoutExpired:
-                        proc.kill()
+                        pass
+                self._kill_all_engine_processes()
                 if self.direct_log_file:
                     try:
                         self.direct_log_file.close()
@@ -1184,20 +1264,6 @@ class RelayGui(tk.Tk):
             self.clipboard_clear()
             self.clipboard_append(text)
             self._set_msg("URL PC disalin.")
-
-    def _open_url(self, url):
-        try:
-            os.startfile(url)  # type: ignore[attr-defined]
-        except OSError:
-            self.clipboard_clear()
-            self.clipboard_append(url)
-            self._set_msg(f"URL disalin: {url}")
-
-    def _open_folder(self):
-        try:
-            os.startfile(str(HERE))  # type: ignore[attr-defined]
-        except OSError:
-            pass
 
     def _relaunch_admin(self):
         if WIN:
@@ -1320,6 +1386,27 @@ class RelayGui(tk.Tk):
 
         if phone is None:
             self.lbl_relay.configure(text="✕ HP TIDAK TERJANGKAU", fg=RED)
+            self.det_relay.configure(text="Cek IP HP / satu jaringan WiFi")
+            self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP",
+                                            style="Accent.TButton")
+            self.lbl_pc_url.configure(text="URL PC: —")
+            self._update_dest_list([])
+        else:
+            if phone.get("running") and not phone.get("waiting_for_pc"):
+                txt = f"● LIVE · {phone.get('stats') or 'terhubung PC'}"
+                color = GREEN
+            elif phone.get("running"):
+                txt = "● BERJALAN · menunggu PC"
+                color = AMBER
+            else:
+                txt = "○ BERHENTI"
+                color = MUTED
+            self.lbl_relay.configure(text=txt, fg=color)
+            if phone.get("running"):
+                self.btn_relay_toggle.configure(text="■  Hentikan Relay", style="TButton")
+            else:
+                self.btn_relay_toggle.configure(text="▶  Mulai Relay di HP",
+                                                style="Accent.TButton")
             self.det_relay.configure(
                 text=f"{len(phone.get('destinations') or [])} platform aktif")
             self.lbl_pc_url.configure(text=f"URL PC: {phone.get('pc_url', '—')}")
