@@ -1261,7 +1261,7 @@ private fun RelayField(value: String, hint: String = "", onChange: (String) -> U
             cursorColor = RED,
             focusedPlaceholderColor = MUTED, unfocusedPlaceholderColor = MUTED,
         ),
-        label = { Text(hint.ifEmpty { "…" }, fontSize = 12.sp) },
+        placeholder = { if (hint.isNotEmpty()) Text(hint, fontSize = 12.sp, color = MUTED) },
     )
 }
 
