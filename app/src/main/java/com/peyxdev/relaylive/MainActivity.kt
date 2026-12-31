@@ -364,7 +364,7 @@ fun AppScreen(activity: MainActivity) {
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Relay Live HP", color = TEXT, fontSize = 19.sp,
+                    Text("Relay Live", color = TEXT, fontSize = 19.sp,
                         fontWeight = FontWeight.Bold)
                     Text("PC  →  HP  →  Platform", color = MUTED, fontSize = 11.sp)
                 }

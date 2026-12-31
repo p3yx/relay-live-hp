@@ -312,7 +312,7 @@ def adb_ips():
 
 
 def _relay_http(ip, path, method="GET", timeout=3):
-    # Kontrol HTTP aplikasi native "Relay Live HP" di port 8768.
+    # Kontrol HTTP aplikasi native "Relay Live" di port 8768.
     try:
         req = urllib.request.Request(f"http://{ip}:8768{path}", method=method)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -332,9 +332,9 @@ def _port_open(ip, port=1935, timeout=2):
 def find_phone(wanted):
     # auto: IP dari mDNS adb, lalu gateway (USB tethering / hotspot HP)
     for ip in ([wanted] if wanted != "auto" else dict.fromkeys(adb_ips() + gateways())):
-        # 1) Aplikasi native Relay Live HP: nyalakan relay dari jauh via HTTP.
+        # 1) Aplikasi native Relay Live: nyalakan relay dari jauh via HTTP.
         if _relay_http(ip, "/status.json") is not None:
-            print(f"HP ditemukan: {ip} (Relay Live HP), menyalakan relay...")
+            print(f"HP ditemukan: {ip} (Relay Live), menyalakan relay...")
             _relay_http(ip, "/start", method="POST", timeout=5)
             for _ in range(15):
                 if _port_open(ip):
@@ -348,7 +348,7 @@ def find_phone(wanted):
             print(f"HP ditemukan: {ip}, menunggu relay siap lagi...")
             time.sleep(5)  # cek tadi membuat ffmpeg di HP memulai ulang
             return ip
-    sys.exit("HP tidak ditemukan. Buka aplikasi Relay Live HP di HP, "
+    sys.exit("HP tidak ditemukan. Buka aplikasi Relay Live di HP, "
              "jalankan relay.sh di Termux dulu, atau isi HP_IP di live-hp.bat.")
 
 

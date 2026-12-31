@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Kontrol obs_engine.py dari aplikasi mobile "Relay Live HP" (dan browser).
+Kontrol obs_engine.py dari aplikasi mobile "Relay Live" (dan browser).
 
 Jalankan di PC:  python engine_control.py          (port 8770)
 Lalu dari HP (tab Relay di aplikasi, kartu "Engine PC"):

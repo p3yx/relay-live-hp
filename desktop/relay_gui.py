@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Panel GUI PC untuk Relay Live HP — mengelola engine tanpa script/batch.
+Panel GUI PC untuk Relay Live — mengelola engine tanpa script/batch.
 
-Jalankan:  python relay_gui.py        (atau dobel-klik RelayLiveGUI.bat / RelayLiveHP.exe)
+Jalankan:  python relay_gui.py        (atau dobel-klik RelayLive.bat / RelayLive.exe)
 
 Yang bisa dilakukan dari sini:
   - Jalankan/berhentikan server engine_control.py (port 8770)
@@ -292,7 +292,7 @@ def platform_of(url):
 class RelayGui(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Relay Live HP — Panel PC")
+        self.title("Relay Live — Panel PC")
         self.geometry("1040x720")
         self.minsize(900, 620)
         self.configure(bg=BG)
@@ -521,7 +521,7 @@ class RelayGui(tk.Tk):
                 pass
         title_box = tk.Frame(head, bg=BG)
         title_box.pack(side="left")
-        tk.Label(title_box, text="Relay Live HP", bg=BG, fg=TEXT,
+        tk.Label(title_box, text="Relay Live", bg=BG, fg=TEXT,
                  font=("Segoe UI", 20, "bold")).pack(anchor="w")
         tk.Label(title_box, text="Panel PC · kelola engine & relay dari satu jendela",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
@@ -862,9 +862,9 @@ class RelayGui(tk.Tk):
             self._set_msg(f"HP ditemukan: {ip}")
             self._save_settings()
         else:
-            self._set_msg("HP tidak ditemukan. Isi IP HP manual, buka aplikasi Relay Live HP, pastikan satu jaringan.")
+            self._set_msg("HP tidak ditemukan. Isi IP HP manual, buka aplikasi Relay Live, pastikan satu jaringan.")
             messagebox.showwarning("HP tidak ditemukan",
-                                   "Buka aplikasi Relay Live HP di HP dulu,\npastikan satu WiFi/LAN,\nlalu coba Deteksi HP lagi.")
+                                   "Buka aplikasi Relay Live di HP dulu,\npastikan satu WiFi/LAN,\nlalu coba Deteksi HP lagi.")
 
     def _known_phone_ip(self):
         ip = self.phone_ip.get().strip()

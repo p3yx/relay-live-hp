@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-Setup installer Relay Live HP (panel PC).
+Setup installer Relay Live (panel PC).
 
-Build:  python -m PyInstaller --onefile --windowed --name RelayLiveHP-Setup ^
+Build:  python -m PyInstaller --onefile --windowed --name RelayLive-Setup ^
           --icon relay_icon.ico --add-data "payload.zip;." setup_installer.py
         (payload.zip dibuat make_payload.py)
 
-Di PC baru pengguna tinggal menjalankan RelayLiveHP-Setup.exe:
+Di PC baru pengguna tinggal menjalankan RelayLive-Setup.exe:
   - file panel + script engine diekstrak ke folder tujuan
-    (default %LOCALAPPDATA%\\Programs\\RelayLiveHP),
+    (default %LOCALAPPDATA%\\Programs\\RelayLive),
   - pintasan desktop & Start Menu dibuat,
   - terdaftar di Settings > Apps (bisa di-uninstall dari sana),
   - OBS Studio tetap harus terpasang terpisah (syarat engine).
 
 Mode tanpa UI (untuk pengujian):
-  RelayLiveHP-Setup.exe --silent [--dest <folder>]
+  RelayLive-Setup.exe --silent [--dest <folder>]
   Uninstall.exe --uninstall [--silent]
 """
 import ctypes
@@ -25,9 +25,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-APP_NAME = "Relay Live HP"
+APP_NAME = "Relay Live"
 APP_VERSION = "1.2.0"
-REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RelayLiveHP"
+REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RelayLive"
 WIN = sys.platform == "win32"
 
 
@@ -38,17 +38,17 @@ def bundle_path(name):
 
 def default_dest():
     if WIN:
-        return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "RelayLiveHP"
-    return Path.home() / "RelayLiveHP"
+        return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "RelayLive"
+    return Path.home() / "RelayLive"
 
 
 def desktop_link():
-    return Path.home() / "Desktop" / "Relay Live HP.lnk"
+    return Path.home() / "Desktop" / "Relay Live.lnk"
 
 
 def start_dir():
     return (Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows"
-            / "Start Menu" / "Programs" / "Relay Live HP")
+            / "Start Menu" / "Programs" / "Relay Live")
 
 
 def frozen_exe_dir():
@@ -61,13 +61,13 @@ def frozen_exe_dir():
 def _run_shortcut_script(dest):
     env = dict(os.environ)
     env.update({
-        "RLH_EXE": str(dest / "RelayLiveHP.exe"),
+        "RLH_EXE": str(dest / "RelayLive.exe"),
         "RLH_DIR": str(dest),
         "RLH_ICON": str(dest / "relay_icon.ico"),
         "RLH_UNINST": str(dest / "Uninstall.exe"),
         "RLH_LNK_DESKTOP": str(desktop_link()),
-        "RLH_LNK_START": str(start_dir() / "Relay Live HP.lnk"),
-        "RLH_LNK_UNINST": str(start_dir() / "Uninstall Relay Live HP.lnk"),
+        "RLH_LNK_START": str(start_dir() / "Relay Live.lnk"),
+        "RLH_LNK_UNINST": str(start_dir() / "Uninstall Relay Live.lnk"),
     })
     ps = r"""
 $ws = New-Object -ComObject WScript.Shell
@@ -79,7 +79,7 @@ function Mk($lnk, $tgt, $args) {
     if ($args) { $s.Arguments = $args }
     $s.WorkingDirectory = $env:RLH_DIR
     if (Test-Path $env:RLH_ICON) { $s.IconLocation = "$env:RLH_ICON,0" }
-    $s.Description = "Relay Live HP"
+    $s.Description = "Relay Live"
     $s.Save()
 }
 Mk $env:RLH_LNK_DESKTOP $env:RLH_EXE ""
@@ -100,7 +100,7 @@ def _register_uninstall(dest):
         winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
         winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "PeyxDev Lab")
         winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, str(dest))
-        winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, str(dest / "RelayLiveHP.exe"))
+        winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, str(dest / "RelayLive.exe"))
         winreg.SetValueEx(key, "UninstallString", 0, winreg.REG_SZ,
                           f'"{dest / "Uninstall.exe"}" --uninstall')
         winreg.SetValueEx(key, "EstimatedSize", 0, winreg.REG_DWORD,
@@ -110,8 +110,8 @@ def _register_uninstall(dest):
 
 
 def _remove_registration():
-    for link in (desktop_link(), start_dir() / "Relay Live HP.lnk",
-                 start_dir() / "Uninstall Relay Live HP.lnk"):
+    for link in (desktop_link(), start_dir() / "Relay Live.lnk",
+                 start_dir() / "Uninstall Relay Live.lnk"):
         try:
             link.unlink()
         except OSError:
@@ -172,7 +172,7 @@ def do_uninstall(dest):
 
 
 def launch_app(dest):
-    exe = Path(dest) / "RelayLiveHP.exe"
+    exe = Path(dest) / "RelayLive.exe"
     if exe.is_file():
         subprocess.Popen([str(exe)], cwd=str(dest))
 
@@ -186,7 +186,7 @@ def run_wizard():
     BORDER, TEXT, MUTED, GREEN = "#2A3348", "#F2F4F8", "#8A94A6", "#3ECF6E"
 
     root = tk.Tk()
-    root.title("Setup Relay Live HP")
+    root.title("Setup Relay Live")
     root.geometry("560x420")
     root.minsize(520, 400)
     root.configure(bg=BG)
@@ -211,7 +211,7 @@ def run_wizard():
     inner = tk.Frame(card, bg=SURFACE)
     inner.pack(padx=20, pady=18, fill="both", expand=True)
 
-    tk.Label(inner, text="Relay Live HP — Panel PC", bg=SURFACE, fg=TEXT,
+    tk.Label(inner, text="Relay Live — Panel PC", bg=SURFACE, fg=TEXT,
              font=("Segoe UI", 16, "bold")).pack(anchor="w")
     tk.Label(inner, text="Setup akan memasang panel dan script engine ke folder tujuan.\n"
                          "OBS Studio harus sudah terpasang (terpisah). Klik Yes pada UAC saat panel dibuka.",
@@ -228,7 +228,7 @@ def run_wizard():
     def browse():
         picked = filedialog.askdirectory(initialdir=str(default_dest().parent))
         if picked:
-            dest_var.set(str(Path(picked) / "RelayLiveHP"))
+            dest_var.set(str(Path(picked) / "RelayLive"))
 
     ttk.Button(row, text="Jelajahi…", command=browse).pack(side="left", padx=(8, 0))
 
@@ -237,7 +237,7 @@ def run_wizard():
     tk.Checkbutton(inner, text="Buat pintasan di Desktop & Start Menu", variable=shortcut_var,
                    bg=SURFACE, fg=TEXT, activebackground=SURFACE, activeforeground=TEXT,
                    selectcolor=SURFACE2, font=("Segoe UI", 10)).pack(anchor="w")
-    tk.Checkbutton(inner, text="Jalankan Relay Live HP setelah instalasi", variable=launch_var,
+    tk.Checkbutton(inner, text="Jalankan Relay Live setelah instalasi", variable=launch_var,
                    bg=SURFACE, fg=TEXT, activebackground=SURFACE, activeforeground=TEXT,
                    selectcolor=SURFACE2, font=("Segoe UI", 10)).pack(anchor="w", pady=(2, 0))
 
@@ -263,7 +263,7 @@ def run_wizard():
             return
         status.configure(text=f"Terpasang di {dest}", fg=GREEN)
         messagebox.showinfo("Selesai", f"{APP_NAME} terpasang.\n"
-                                       "Buka pintasan Relay Live HP di desktop untuk mulai.",
+                                       "Buka pintasan Relay Live di desktop untuk mulai.",
                             parent=root)
         if launch_var.get():
             launch_app(dest)
@@ -287,10 +287,10 @@ def main():
         from tkinter import messagebox
         root = tk.Tk()
         root.withdraw()
-        if messagebox.askyesno("Uninstall Relay Live HP",
-                               "Hapus Relay Live HP dari PC ini?"):
+        if messagebox.askyesno("Uninstall Relay Live",
+                               "Hapus Relay Live dari PC ini?"):
             do_uninstall(dest)
-            messagebox.showinfo("Uninstall", "Relay Live HP dihapus.")
+            messagebox.showinfo("Uninstall", "Relay Live dihapus.")
         root.destroy()
         return
     if silent:

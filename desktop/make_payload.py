@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bungkus file instalasi panel PC menjadi payload.zip untuk Setup.exe.
 
-Jalankan setelah RelayLiveHP.exe dibangun (build-exe.bat):
+Jalankan setelah RelayLive.exe dibangun (build-exe.bat):
   python make_payload.py
 Hasil: desktop\\payload.zip (dipakai setup_installer.py saat di-build).
 """
@@ -10,19 +10,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FILES = [
-    HERE / "dist" / "RelayLiveHP.exe",
+    HERE / "dist" / "RelayLive.exe",
     HERE / "engine_control.py",
     HERE / "obs_engine.py",
     HERE / "relay_gui.py",
     HERE / "relay_icon.ico",
     HERE / "relay_icon.png",
-    HERE / "engine-control.bat",
-    HERE / "start-relay.bat",
-    HERE / "stop-relay.bat",
-    HERE / "RelayLiveGUI.bat",
+    HERE / "RelayLive.bat",
     HERE / "INSTALASI.txt",
-    HERE / "overlay.html",
-    HERE / "build_overlay.py",
 ]
 
 

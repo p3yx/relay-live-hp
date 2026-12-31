@@ -102,7 +102,7 @@ class RelayService : Service() {
         )
         val notif: Notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_stream)
-            .setContentTitle("Relay Live HP")
+            .setContentTitle("Relay Live")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
@@ -627,13 +627,13 @@ class RelayService : Service() {
             <!doctype html><html><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta http-equiv="refresh" content="5">
-            <title>Relay Live HP — Kontrol</title>
+            <title>Relay Live — Kontrol</title>
             <style>body{background:#0B0E14;color:#F2F4F8;font-family:sans-serif;margin:16px}
             .card{background:#151B26;border:1px solid #2A3348;border-radius:12px;padding:14px;margin-bottom:12px}
             button{background:#E62117;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:bold;margin-right:8px}
             button.stop{background:#1E2635;border:1px solid #2A3348}
             pre{white-space:pre-wrap;font-size:11px;color:#8A94A6} a{color:#A6B56C}</style></head>
-            <body><h2>Relay Live HP</h2>
+            <body><h2>Relay Live</h2>
             <div class="card">Status: <b>$state</b><br>
             URL PC: ${cfg.pcUrl(ip)}<br>
             Encoder: $shownEnc (${cfg.encoder}) |

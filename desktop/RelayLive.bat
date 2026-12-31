@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================
-rem  Relay Live HP - Panel PC (GUI)
+rem  Relay Live - Panel PC (GUI)
 rem  Game Capture butuh Administrator, jadi file ini minta UAC dulu.
 rem  GUI ini yang menjalankan engine_control.py / obs_engine.py,
 rem  tidak perlu lagi start/stop lewat script terpisah.

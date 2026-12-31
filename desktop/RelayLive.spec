@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['setup_installer.py'],
+    ['relay_gui.py'],
     pathex=[],
     binaries=[],
-    datas=[('payload.zip', '.')],
+    datas=[('relay_icon.png', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='RelayLiveHP-Setup',
+    name='RelayLive',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -35,5 +35,6 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    uac_admin=True,
     icon=['relay_icon.ico'],
 )
