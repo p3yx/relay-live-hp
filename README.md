@@ -82,11 +82,12 @@ Jalankan **`RelayLiveHP.exe`** (dari Releases), atau `desktop\RelayLiveGUI.bat` 
 2. **Buka panel** — dobel-klik `RelayLiveHP.exe`, klik **Yes** pada UAC Administrator. Kartu status di atas menunjukkan Engine Control (8770), Engine OBS, dan Relay HP (8768), terupdate otomatis.
 3. **Tab Relay HP → Deteksi HP** (atau isi IP HP manual). URL PC tampil setelah HP terjangkau. Tambah/hapus tujuan RTMP bisa juga dari sini (relay di HP tanpa setting encode).
 4. **Tab Engine PC** — pilih mode `Relay ke HP` (diteruskan HP ke platform) atau `Direct ke platform` (profil OBS). Scene/profile/collection OBS dibaca otomatis (kosongkan = default OBS). Stream key lokal default `streampx` (harus sama dengan HP).
-5. **Jalankan Engine Control**, lalu **Jalankan Engine**. Engine otomatis menyalakan relay di HP; bila perlu tekan juga tombol relay di tab Relay HP. Tombol Start/Stop Engine Control, Engine, dan Relay masing-masing satu tombol toggle yang labelnya mengikuti status (▶ Jalankan/Mulai ↔ ■ Hentikan) — misalnya saat kartu Engine Control berstatus SIAP, tombolnya berubah jadi Hentikan Engine Control.
+5. **Jalankan Engine** (mode Relay otomatis menyalakan Engine Control 8770 bila belum jalan; mode **Direct** jalan langsung dari panel **tanpa Engine Control**). Ada tombol **⟳ Restart Engine** untuk mengulang engine dengan cepat, dan tombol Start/Stop masing-masing satu toggle yang mengikuti status.
 6. **Pantau** — kartu status berubah menjadi LIVE saat stream PC masuk; tab **Detail HP & PC** menampilkan model/Android/baterai/respon HP (via ADB), URL PC, uptime, tujuan aktif, serta PID/mode/scene engine. Tab **Log** untuk log engine & relay.
 7. **Berhenti** — tombol toggle yang sama berubah jadi **Hentikan Engine** / **Hentikan Relay** saat berjalan; tekan untuk berhenti (atau tombol STOP di aplikasi HP).
 
 Setting panel tersimpan otomatis di `relay_gui.json` (tidak ikut repo). Kualitas stream mengikuti setting OBS/engine di PC; panel hanya mengatur tujuan/routing.
+- **Overlay browser disatukan otomatis**: `obs_engine.py` membaca posisi/ukuran browser source yang visible dari file scene OBS asli, lalu merender semuanya dalam **satu** browser source (`Overlay Gabungan`) lewat proxy lokal `127.0.0.1:8781`. File scene OBS tidak diubah — pindah/ubah widget di OBS, posisinya ikut otomatis. Juga melepas `X-Frame-Options` (SAMEORIGIN) dan link `manifest.json` Sociabuzz agar warning log hilang.
 
 ### B. Pakai dari aplikasi HP
 
