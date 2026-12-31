@@ -172,16 +172,73 @@ def load_modules(obs, obs_root, skip):
         sys.exit("Plugin bawaan OBS tidak termuat, cek folder instalasi (--obs)")
 
 
+def scene_source_names(content, scene_name):
+    """Kumpulkan nama source yang dipakai scene aktif (termasuk group/nested scene)."""
+    by_name = {s.get("name"): s for s in content.get("sources", [])}
+    by_name.update({g.get("name"): g for g in content.get("groups", [])})
+    wanted = set()
+
+    def visit(name):
+        if not name or name in wanted:
+            return
+        src = by_name.get(name)
+        if not src:
+            return
+        wanted.add(name)
+        if src.get("id") in ("scene", "group"):
+            for item in (src.get("settings") or {}).get("items") or []:
+                if item.get("visible", True) is False:
+                    continue
+                visit(item.get("name"))
+
+    visit(scene_name)
+    return wanted
+
+
 def load_scenes(obs, path, wanted):
     content = read_json(path)
     keep = []
-    root = obs.ptr("obs_data_create_from_json_file", str(path))
-    sources = obs.ptr("obs_data_get_array", root, "sources")
-    groups = obs.ptr("obs_data_get_array", root, "groups")
-    if groups:
-        obs.call("obs_data_array_push_back_array", C.c_size_t, sources, groups)
+    name = _active_scene_name(content, wanted)
+    # Hanya source yang dipakai scene aktif (scene lain tidak diinstansiasi).
+    names = scene_source_names(content, name)
+    selected = [s for s in content.get("sources", []) if s.get("name") in names]
+    selected += [g for g in content.get("groups", []) if g.get("name") in names]
 
-    # simpan referensi, kalau tidak source langsung dilepas lagi
+    # Satukan browser source yang visible menjadi SATU browser source di memori.
+    # Posisi & ukuran tiap widget dibaca otomatis dari item scene OBS asli.
+    vis_browser = [it["name"] for it, _, _ in _visible_browser_items(content, name)]
+    if vis_browser:
+        selected = [s for s in selected
+                    if s.get("name") not in vis_browser or s.get("id") != "browser_source"]
+        combined = {
+            "name": OVERLAY_NAME, "id": "browser_source",
+            "settings": {"url": f"http://127.0.0.1:{OVERLAY_PORT}/overlay.html",
+                         "width": OVERLAY_W, "height": OVERLAY_H,
+                         "fps": 30, "shutdown": False},
+        }
+        selected.append(combined)
+        for s in content.get("sources", []):
+            if s.get("name") == name and s.get("id") == "scene":
+                items = (s.get("settings") or {}).get("items") or []
+                first = next((k for k, it in enumerate(items)
+                              if it.get("name") in vis_browser), len(items))
+                items = [it for it in items if it.get("name") not in vis_browser]
+                items.insert(first, {
+                    "name": OVERLAY_NAME, "visible": True, "rot": 0.0, "align": 5,
+                    "bounds_type": 0, "bounds_align": 0, "bounds_crop": False,
+                    "crop_left": 0, "crop_top": 0, "crop_right": 0, "crop_bottom": 0,
+                    "pos": {"x": 0.0, "y": 0.0},
+                    "scale": {"x": 1.0, "y": 1.0},
+                    "bounds": {"x": 0.0, "y": 0.0},
+                    "scale_filter": "disable", "blend_method": "default",
+                    "blend_type": "normal",
+                })
+                s["settings"]["items"] = items
+                break
+
+    root = obs.ptr("obs_data_create_from_json", json.dumps({"sources": selected}))
+    sources = obs.ptr("obs_data_get_array", root, "sources")
+
     callback_type = C.CFUNCTYPE(None, C.c_void_p, C.c_void_p)
     callback = callback_type(
         lambda _, src: keep.append(obs.ptr("obs_source_get_ref", C.c_void_p(src))))
@@ -199,7 +256,6 @@ def load_scenes(obs, path, wanted):
             state = "mute" if content[key].get("muted") else "aktif"
             print(f"Audio: {content[key].get('name')} ({state})")
 
-    name = wanted or content.get("current_program_scene") or content.get("current_scene")
     scene = obs.ptr("obs_get_source_by_name", name)
     if not scene:
         sys.exit(f"Scene '{name}' tidak ditemukan")
@@ -355,6 +411,148 @@ def make_output(obs, ini, profile, test, phone=None, bitrate=4000, key="streampx
     return output
 
 
+
+
+# ------------------------------------------------------- overlay gabungan (baca OBS)
+ALLOWED_OVERLAY_HOSTS = ("sociabuzz.com", "overlay.sociabuzz.com",
+                         "streamlabs.com", "vdo.ninja")
+OVERLAY_PORT = 8781
+OVERLAY_NAME = "Overlay Gabungan"
+OVERLAY_W, OVERLAY_H = 1920, 1080  # ruang koordinat item scene OBS
+DEFAULT_BROWSER_W, DEFAULT_BROWSER_H = 800, 600  # default browser source OBS
+
+
+def _active_scene_name(content, wanted):
+    return wanted or content.get("current_program_scene") or content.get("current_scene")
+
+
+def _visible_browser_items(content, scene_name):
+    """Ambil browser source yang visible di scene, beserta posisi/skala dari OBS."""
+    by = {s["name"]: s for s in content.get("sources", [])}
+    by.update({g["name"]: g for g in content.get("groups", [])})
+    scene = by.get(scene_name, {})
+    out = []
+    for it in (scene.get("settings") or {}).get("items") or []:
+        if not it.get("visible", True):
+            continue
+        src = by.get(it.get("name"))
+        if not src or src.get("id") != "browser_source":
+            continue
+        st = src.get("settings") or {}
+        url = st.get("url")
+        if not url or not url.startswith(("http://", "https://")):
+            continue
+        out.append((it, st, url))
+    return out
+
+
+def combined_overlay_html(scene_path, scene_name):
+    """Buat HTML gabungan dengan posisi/ukuran yang diambil LANGSUNG dari OBS."""
+    import html
+    import urllib.parse
+    try:
+        content = read_json(scene_path)
+    except (OSError, ValueError):
+        content = {}
+    frames = []
+    for it, st, url in _visible_browser_items(content, scene_name):
+        w = int(st.get("width") or DEFAULT_BROWSER_W)
+        h = int(st.get("height") or DEFAULT_BROWSER_H)
+        pos = it.get("pos") or {"x": 0, "y": 0}
+        scale = it.get("scale") or {"x": 1, "y": 1}
+        crop = (int(it.get("crop_left") or 0), int(it.get("crop_top") or 0),
+                int(it.get("crop_right") or 0), int(it.get("crop_bottom") or 0))
+        # bounding box khusus (bila ada) dihitung dari pos+scale
+        wrapped = (
+            f'<div style="left:{pos["x"]}px;top:{pos["y"]}px;'
+            f'width:{max(1, w - crop[0] - crop[2])}px;'
+            f'height:{max(1, h - crop[1] - crop[3])}px;'
+            f'transform:scale({scale["x"]},{scale["y"]});overflow:hidden;">'
+            f'<iframe src="http://127.0.0.1:{OVERLAY_PORT}/proxy?u='
+            + urllib.parse.quote(url, safe="")
+            + '" style="position:absolute;left:-' + str(crop[0]) + 'px;top:-' + str(crop[1])
+            + f'px;width:{w}px;height:{h}px;border:0;background:transparent;"></iframe></div>'
+        )
+        frames.append('  ' + wrapped)
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><style>'
+        f'html,body{{margin:0;padding:0;width:{OVERLAY_W}px;height:{OVERLAY_H}px;'
+        'overflow:hidden;background:transparent;}'
+        'div{position:absolute;transform-origin:0 0;}'
+        'iframe{pointer-events:none;}'
+        '</style></head><body>\n' + "\n".join(frames) + '\n</body></html>'
+    )
+
+
+def start_overlay_proxy(scene_path, scene_name, port=OVERLAY_PORT):
+    """Server lokal: /overlay.html dibuat dinamis dari scene OBS (posisi otomatis),
+    /proxy melepas X-Frame-Options dan link manifest PWA Sociabuzz.
+    """
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    import urllib.parse
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _send(self, body, ctype="text/html; charset=utf-8"):
+            if isinstance(body, str):
+                body = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path in ("/overlay.html", "/"):
+                self._send(combined_overlay_html(scene_path, scene_name))
+                return
+            if parsed.path == "/proxy":
+                qs = urllib.parse.parse_qs(parsed.query)
+                url = (qs.get("u") or [""])[0]
+                p = urllib.parse.urlparse(url)
+                host = (p.hostname or "").lower()
+                if p.scheme not in ("http", "https") or not any(
+                        host == h or host.endswith("." + h) for h in ALLOWED_OVERLAY_HOSTS):
+                    self.send_error(403, "host tidak diizinkan")
+                    return
+                try:
+                    req = urllib.request.Request(url, headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                      "AppleWebKit/537.36 Chrome/150.0 Safari/537.36"
+                    })
+                    with urllib.request.urlopen(req, timeout=12) as resp:
+                        data = resp.read()
+                        ctype = resp.headers.get("Content-Type", "text/html; charset=utf-8")
+                except Exception as e:
+                    self.send_error(502, str(e))
+                    return
+                if "html" in ctype.lower():
+                    text = data.decode("utf-8", "replace")
+                    base = f"{p.scheme}://{p.netloc}{p.path.rsplit('/', 1)[0]}/"
+                    text = re.sub(r"(<head[^>]*>)",
+                                  r'\1<base href="' + base + '">', text,
+                                  count=1, flags=re.I)
+                    text = re.sub(r"<link[^>]*rel=[\"']manifest[\"'][^>]*>",
+                                  "", text, flags=re.I)
+                    self._send(text, ctype)
+                else:
+                    self._send(data, ctype)
+                return
+            self.send_error(404)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, name="overlay-proxy", daemon=True).start()
+    print(f"Overlay gabungan aktif: http://127.0.0.1:{port}/overlay.html "
+          f"(posisi dari OBS: {scene_name})", flush=True)
+    return srv
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--scene")
@@ -376,6 +574,12 @@ def main():
     args = p.parse_args()
 
     scenes, profile = load_config(args)
+    try:
+        _sc = read_json(scenes)
+        _sn = _active_scene_name(_sc, args.scene)
+    except (OSError, ValueError):
+        _sn = args.scene or ''
+    start_overlay_proxy(scenes, _sn)
     phone = find_phone(args.hp) if args.hp and not args.test else None
     test = str(Path(args.test).resolve()) if args.test else None
     obs = OBS(load_library(args.obs))

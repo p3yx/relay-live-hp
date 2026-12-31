@@ -21,6 +21,8 @@ FILES = [
     HERE / "stop-relay.bat",
     HERE / "RelayLiveGUI.bat",
     HERE / "INSTALASI.txt",
+    HERE / "overlay.html",
+    HERE / "build_overlay.py",
 ]
 
 

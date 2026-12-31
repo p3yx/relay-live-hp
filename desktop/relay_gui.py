@@ -303,6 +303,9 @@ class RelayGui(tk.Tk):
         self.last_engine = None
         self.adb_info = {}
         self.phone_latency_ms = None
+        self.direct_proc = None
+        self.direct_started_at = 0.0
+        self.direct_log_file = None
         self._poll_count = 0
         self._app_icon = None
         try:
@@ -396,12 +399,21 @@ class RelayGui(tk.Tk):
                         font=("Segoe UI", 11, "bold"))
         style.configure("TButton", background=SURFACE2, foreground=TEXT,
                         font=("Segoe UI", 10, "bold"), borderwidth=0, padding=(10, 7))
-        style.map("TButton", background=[("active", "#2A3348"), ("disabled", "#12161F")],
-                  foreground=[("disabled", MUTED)])
+        style.map("TButton",
+                  background=[("pressed", "#3D4E6E"), ("active", "#2A3348"),
+                              ("disabled", "#12161F")],
+                  foreground=[("pressed", "white"), ("disabled", MUTED)],
+                  relief=[("pressed", "sunken")])
         style.configure("Accent.TButton", background=RED, foreground="white",
                         font=("Segoe UI", 11, "bold"), borderwidth=0, padding=(12, 9))
-        style.map("Accent.TButton", background=[("active", "#C71E14"), ("disabled", "#12161F")],
-                  foreground=[("disabled", MUTED)])
+        style.map("Accent.TButton",
+                  background=[("pressed", "#9E130C"), ("active", "#FF3B30"),
+                              ("disabled", "#12161F")],
+                  foreground=[("disabled", MUTED)],
+                  relief=[("pressed", "sunken")])
+        style.configure("Pressed.TButton", background="#3D4E6E", foreground="white",
+                        font=("Segoe UI", 10, "bold"), borderwidth=0, padding=(10, 7),
+                        relief="sunken")
         style.configure("TEntry", fieldbackground=SURFACE2, foreground=TEXT,
                         insertcolor=TEXT, borderwidth=1, padding=(7, 5))
         style.configure("TCombobox", fieldbackground=SURFACE2, background=SURFACE2,
@@ -417,6 +429,33 @@ class RelayGui(tk.Tk):
                         font=("Segoe UI", 10, "bold"), padding=(16, 7), borderwidth=0)
         style.map("TNotebook.Tab", background=[("selected", SURFACE2)],
                   foreground=[("selected", TEXT)])
+
+    # ---------------------------------------------------------- button feedback
+    def _button(self, parent, **kw):
+        """ttk.Button dengan efek tekan yang jelas (warna berubah saat diklik)."""
+        style_used = kw.get("style", "TButton")
+        kw.setdefault("cursor", "hand2")
+        b = ttk.Button(parent, **kw)
+        b._orig_style = style_used
+
+        def press(_e):
+            try:
+                if str(b.cget("state")) != "disabled":
+                    b.configure(style="Pressed.TButton")
+            except Exception:
+                pass
+
+        def release(_e):
+            try:
+                if str(b.cget("state")) != "disabled":
+                    b.configure(style=getattr(b, "_orig_style", "TButton"))
+            except Exception:
+                pass
+
+        b.bind("<ButtonPress-1>", press)
+        b.bind("<ButtonRelease-1>", release)
+        b.bind("<Leave>", release)
+        return b
 
     # ---------------------------------------------------------------- vars
     def _build_vars(self):
@@ -490,7 +529,7 @@ class RelayGui(tk.Tk):
             tk.Label(head, text="  ADMINISTRATOR  ", bg="#14301B", fg=GREEN,
                      font=("Segoe UI", 9, "bold")).pack(side="right", pady=(6, 0))
         else:
-            b = ttk.Button(head, text="Jalankan sebagai Administrator",
+            b = self._button(head, text="Jalankan sebagai Administrator",
                            style="Accent.TButton", command=self._relaunch_admin)
             b.pack(side="right")
             tk.Label(head, text="Game Capture butuh Admin. ", bg=BG, fg=AMBER,
@@ -575,21 +614,26 @@ class RelayGui(tk.Tk):
         rbody.pack(padx=16, pady=14)
         tk.Label(rbody, text="Kontrol", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
-        tk.Label(rbody, text="Server kontrol dulu, baru engine.",
-                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 12))
+        tk.Label(rbody, text="Direct jalan langsung dari panel (tanpa Engine Control). "
+                             "Relay memakai Engine Control 8770.",
+                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9),
+                 justify="left").pack(anchor="w", pady=(2, 12))
         # Satu tombol toggle: server 8770 terjangkau (SIAP) = tombol Hentikan.
-        self.btn_control_toggle = ttk.Button(rbody, text="▶  Jalankan Engine Control",
+        self.btn_control_toggle = self._button(rbody, text="▶  Jalankan Engine Control",
                                              width=30, command=self._toggle_control_server)
         self.btn_control_toggle.pack(fill="x", pady=(0, 8))
         # Satu tombol toggle: label & aksi mengikuti status engine.
-        self.btn_engine_toggle = ttk.Button(rbody, text="▶  Jalankan Engine",
+        self.btn_engine_toggle = self._button(rbody, text="▶  Jalankan Engine",
                                             style="Accent.TButton", width=30,
                                             command=self._toggle_engine)
-        self.btn_engine_toggle.pack(fill="x", pady=(0, 16))
-        ttk.Button(rbody, text="Buka status engine (browser)", width=30,
+        self.btn_engine_toggle.pack(fill="x", pady=(0, 8))
+        self.btn_restart = self._button(rbody, text="⟳  Restart Engine",
+                                        width=30, command=self._restart_engine)
+        self.btn_restart.pack(fill="x", pady=(0, 16))
+        self._button(rbody, text="Buka status engine (browser)", width=30,
                    command=lambda: self._open_url(f"http://127.0.0.1:{ENGINE_PORT}/status")
                    ).pack(fill="x", pady=(0, 8))
-        ttk.Button(rbody, text="Buka folder log", width=30,
+        self._button(rbody, text="Buka folder log", width=30,
                    command=self._open_folder).pack(fill="x")
 
     def _refresh_scenes(self):
@@ -627,7 +671,7 @@ class RelayGui(tk.Tk):
                      insertbackground=TEXT, relief="flat", font=("Segoe UI", 11),
                      highlightbackground=BORDER, highlightthickness=1)
         e.pack(side="left", fill="x", expand=True)
-        ttk.Button(row, text="Deteksi HP", command=self._detect_phone).pack(side="left", padx=(8, 0))
+        self._button(row, text="Deteksi HP", command=self._detect_phone).pack(side="left", padx=(8, 0))
 
         self.lbl_pc_url = tk.Label(body, text="URL PC: —", bg=SURFACE, fg=MUTED,
                                    font=("Segoe UI", 9))
@@ -636,11 +680,11 @@ class RelayGui(tk.Tk):
         btns = tk.Frame(body, bg=SURFACE)
         btns.pack(fill="x", pady=(0, 14))
         # Satu tombol toggle: label & aksi mengikuti status relay HP.
-        self.btn_relay_toggle = ttk.Button(btns, text="▶  Mulai Relay di HP",
+        self.btn_relay_toggle = self._button(btns, text="▶  Mulai Relay di HP",
                                            style="Accent.TButton",
                                            command=self._toggle_relay)
         self.btn_relay_toggle.pack(side="left", padx=(0, 8))
-        ttk.Button(btns, text="Salin URL PC", command=self._copy_pc_url).pack(side="left")
+        self._button(btns, text="Salin URL PC", command=self._copy_pc_url).pack(side="left")
 
         tk.Label(body, text="Relay", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(4, 6))
@@ -669,8 +713,8 @@ class RelayGui(tk.Tk):
         tk.Entry(addrow, textvariable=self.new_url, bg=SURFACE2, fg=TEXT,
                  insertbackground=TEXT, relief="flat", font=("Segoe UI", 10),
                  highlightbackground=BORDER, highlightthickness=1).pack(side="left", fill="x", expand=True)
-        ttk.Button(addrow, text="Tambah", command=self._add_destination).pack(side="left", padx=(8, 0))
-        ttk.Button(rbody, text="Hapus Tujuan Terpilih", command=self._remove_destination
+        self._button(addrow, text="Tambah", command=self._add_destination).pack(side="left", padx=(8, 0))
+        self._button(rbody, text="Hapus Tujuan Terpilih", command=self._remove_destination
                    ).pack(anchor="w", pady=(8, 0))
 
     # ------------------------------------------------------------ tab Detail
@@ -715,7 +759,7 @@ class RelayGui(tk.Tk):
         # tombol refresh detail manual
         btns = tk.Frame(right_card, bg=SURFACE)
         btns.pack(padx=16, pady=(0, 14))
-        ttk.Button(btns, text="Segarkan Detail (ADB)", command=self._refresh_adb_info
+        self._button(btns, text="Segarkan Detail (ADB)", command=self._refresh_adb_info
                    ).pack(anchor="w")
 
     def _set_fields(self, fields, values):
@@ -744,8 +788,8 @@ class RelayGui(tk.Tk):
 
         top = tk.Frame(wrap, bg=BG)
         top.pack(fill="x", pady=(0, 8))
-        ttk.Button(top, text="Muat Log Engine", command=self._refresh_engine_log).pack(side="left")
-        ttk.Button(top, text="Muat Log HP", command=self._refresh_phone_log).pack(side="left", padx=(8, 0))
+        self._button(top, text="Muat Log Engine", command=self._refresh_engine_log).pack(side="left")
+        self._button(top, text="Muat Log HP", command=self._refresh_phone_log).pack(side="left", padx=(8, 0))
         tk.Checkbutton(top, text="Auto-refresh log", variable=self.auto_log, bg=BG, fg=TEXT,
                        activebackground=BG, activeforeground=TEXT,
                        selectcolor=SURFACE2, font=("Segoe UI", 9)).pack(side="left", padx=(14, 0))
@@ -883,7 +927,7 @@ class RelayGui(tk.Tk):
             if not ENGINE_CONTROL.is_file():
                 raise RuntimeError(f"engine_control.py tidak ditemukan di {HERE}")
             pyw = shutil.which("pyw") or shutil.which("pythonw")
-            exe = pyw or sys.executable
+            exe = pyw or shutil.which("python") or shutil.which("pythonw") or sys.executable
             kwargs = {"cwd": str(HERE)}
             if pyw:
                 kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -898,6 +942,10 @@ class RelayGui(tk.Tk):
 
     def _start_engine(self):
         mode = self.engine_mode.get()
+        if mode == "direct":
+            self._save_settings()
+            self._start_engine_direct()
+            return
         params = {"mode": mode, "bitrate": "4000",
                   "width": "0", "height": "0"}
         if mode == "relay":
@@ -913,22 +961,159 @@ class RelayGui(tk.Tk):
         url = f"http://127.0.0.1:{ENGINE_PORT}/start?" + urllib.parse.urlencode(params)
 
         def fn():
-            http_post(url, timeout=10)
-            time.sleep(1)
-            return self._engine_status()
+            # Pastikan Engine Control (8770) jalan dulu - otomatis bila belum.
+            try:
+                self._engine_status()
+            except Exception:
+                if not ENGINE_CONTROL.is_file():
+                    raise RuntimeError(f"engine_control.py tidak ditemukan di {HERE}")
+                pyw = shutil.which("pyw") or shutil.which("pythonw")
+                exe = pyw or shutil.which("python") or sys.executable
+                kwargs = {"cwd": str(HERE)}
+                if pyw:
+                    kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.Popen([exe, "-u", str(ENGINE_CONTROL)], **kwargs)
+                for _ in range(24):
+                    time.sleep(0.25)
+                    try:
+                        self._engine_status()
+                        break
+                    except Exception:
+                        continue
+            http_post(url, timeout=15)
+            time.sleep(2)
+            st = self._engine_status()
+            if not st.get("running"):
+                tail = "\n".join((st.get("log_tail") or [])[-8:])
+                raise RuntimeError("Engine berhenti saat mulai:\n" + (tail or "lihat engine.log"))
+            return st
         self._run_bg(fn, lambda r, e: self._set_msg(
             f"Engine dijalankan (mode {mode})." if not e else
-            f"Gagal menjalankan engine: {e} — pastikan Engine Control berjalan."))
+            f"Gagal menjalankan engine: {str(e)[:400]}"))
 
     def _stop_engine(self):
+        if self.engine_mode.get() == "direct" or self._direct_running():
+            self._stop_engine_direct()
+            return
         def fn():
             http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=10)
             return True
         self._run_bg(fn, lambda r, e: self._set_msg(
             "Engine dihentikan." if not e else f"Gagal menghentikan engine: {e}"))
 
+    # --------------------------------------------------- mode direct (tanpa 8770)
+    def _direct_running(self):
+        return self.direct_proc is not None and self.direct_proc.poll() is None
+
+    def _engine_script(self):
+        script = HERE / "obs_engine.py"
+        if not script.is_file():
+            raise RuntimeError(f"obs_engine.py tidak ditemukan di {HERE}")
+        return script
+
+    def _direct_status(self):
+        running = self._direct_running()
+        return {
+            "running": running,
+            "pid": self.direct_proc.pid if running else None,
+            "uptime_sec": int(time.time() - self.direct_started_at) if running else 0,
+            "args": ["DIRECT"] + (["--scene", self.scene.get()] if self.scene.get() != DEFAULT_OPTION else []),
+            "exit_code": (self.direct_proc.returncode
+                          if self.direct_proc is not None and not running else None),
+            "log_tail": log_tail(40),
+        }
+
+    def _start_engine_direct(self):
+        def fn():
+            if self._direct_running():
+                return "already"
+            # hentikan engine_control bila jalan supaya tidak tabrakan
+            try:
+                http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=3)
+            except Exception:
+                pass
+            cmd = [shutil.which("pyw") or shutil.which("python") or sys.executable,
+                   "-u", str(self._engine_script())]
+            if self.scene.get() != DEFAULT_OPTION:
+                cmd += ["--scene", self.scene.get()]
+            if self.profile.get() != DEFAULT_OPTION:
+                cmd += ["--profile", self.profile.get()]
+            if self.collection.get() != DEFAULT_OPTION:
+                cmd += ["--collection", self.collection.get()]
+            self.direct_log_file = open(ENGINE_LOG, "a", encoding="utf-8")
+            self.direct_log_file.write(
+                f"\n===== direct start {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n"
+                + "CMD: " + " ".join(cmd) + "\n")
+            self.direct_log_file.flush()
+            kwargs = {"cwd": str(HERE), "stdout": self.direct_log_file,
+                      "stderr": subprocess.STDOUT}
+            if WIN:
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self.direct_proc = subprocess.Popen(cmd, **kwargs)
+            self.direct_started_at = time.time()
+            time.sleep(2)
+            if not self._direct_running():
+                tail = "\n".join(log_tail(8))
+                raise RuntimeError("Engine berhenti saat mulai:\n" + (tail or "lihat engine.log"))
+            return "started"
+        self._run_bg(fn, lambda r, e: self._set_msg(
+            "Engine langsung dijalankan (mode Direct, tanpa Engine Control)."
+            if not e else f"Gagal menjalankan engine: {str(e)[:400]}"))
+
+    def _stop_engine_direct(self):
+        def fn():
+            proc = self.direct_proc
+            self.direct_proc = None
+            if proc and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            if self.direct_log_file:
+                try:
+                    self.direct_log_file.close()
+                except Exception:
+                    pass
+                self.direct_log_file = None
+            return True
+        self._run_bg(fn, lambda r, e: self._set_msg(
+            "Engine dihentikan." if not e else f"Gagal menghentikan engine: {e}"))
+
+    def _restart_engine(self):
+        def fn():
+            if self.engine_mode.get() == "direct":
+                proc = self.direct_proc
+                self.direct_proc = None
+                if proc and proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                if self.direct_log_file:
+                    try:
+                        self.direct_log_file.close()
+                    except Exception:
+                        pass
+                    self.direct_log_file = None
+            else:
+                try:
+                    http_post(f"http://127.0.0.1:{ENGINE_PORT}/stop", timeout=8)
+                except Exception:
+                    pass
+            time.sleep(1)
+            return True
+        self._run_bg(fn, lambda r, e: self.after(0, self._start_engine))
+
     def _toggle_engine(self):
         # Aksi mengikuti status terakhir dari polling.
+        if self.engine_mode.get() == "direct":
+            if self._direct_running():
+                self._stop_engine_direct()
+            else:
+                self._start_engine_direct()
+            return
         if self.last_engine and self.last_engine.get("running"):
             self._stop_engine()
         else:
@@ -1053,10 +1238,13 @@ class RelayGui(tk.Tk):
             self._poll_count += 1
             engine = phone = None
             latency = None
-            try:
-                engine = self._engine_status()
-            except Exception:
-                engine = None
+            if self.engine_mode.get() == "direct" or self._direct_running():
+                engine = self._direct_status()
+            else:
+                try:
+                    engine = self._engine_status()
+                except Exception:
+                    engine = None
             ip = self._known_phone_ip()
             if ip:
                 try:
@@ -1113,7 +1301,11 @@ class RelayGui(tk.Tk):
             self.det_engine.configure(text="obs_engine.py tidak berjalan")
 
         # Tombol Engine Control: server terjangkau (SIAP) berarti tampil Hentikan.
-        if engine is None:
+        # Mode direct tidak memerlukan Engine Control.
+        if self.engine_mode.get() == "direct":
+            self.btn_control_toggle.configure(text="Engine Control (tidak diperlukan)",
+                                              style="TButton")
+        elif engine is None:
             self.btn_control_toggle.configure(text="▶  Jalankan Engine Control",
                                               style="Accent.TButton")
         else:
