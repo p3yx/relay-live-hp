@@ -74,19 +74,36 @@ WIN = sys.platform == "win32"
 OBS_CONFIG = (Path(os.environ.get("APPDATA", "")) / "obs-studio" if WIN
               else Path.home() / ".config/obs-studio")
 
-BG = "#0B0E14"
-SURFACE = "#151B26"
-SURFACE2 = "#1E2635"
-BORDER = "#2A3348"
-TEXT = "#F2F4F8"
-MUTED = "#8A94A6"
+# Tema Dark Red Neumorphism + Inset 3D
+BG = "#101010"
+BG2 = "#151515"
+SURFACE = "#191919"
+SURFACE2 = "#202020"
+PRIMARY = "#E50914"
+SECONDARY = "#A00008"
+ACCENT = "#FF303A"
+TEXT = "#FFFFFF"
+MUTED = "#A0A0A0"
+BORDER = "#242424"
+INSET = "#141414"
+INSET_DEEP = "#0B0B0B"
+BEVEL_DARK = "#050505"
+BEVEL_LIGHT = "#303030"
+HOVER_RED = "#2A1215"
 GREEN = "#3ECF6E"
-RED = "#E62117"
-LIME = "#A6B56C"
+RED = "#E50914"
+LIME = "#FF303A"
 AMBER = "#F5A524"
 
+if WIN:
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
 
-# --------------------------------------------------------------------- util
 
 def http_get(url, timeout=3):
     with urllib.request.urlopen(url, timeout=timeout) as resp:
@@ -289,6 +306,283 @@ def platform_of(url):
 
 # --------------------------------------------------------------------- GUI
 
+# -------------------------------------------- Dark Red Neumorphism / Inset 3D
+def _blend(c1, c2, t):
+    a = [int(c1[i:i+2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i+2], 16) for i in (1, 3, 5)]
+    return "#%02X%02X%02X" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _round_rect(c, x0, y0, x1, y1, r, fill, outline=None, ow=1):
+    """Pill/rounded rectangle dengan kanvas Tk (tanpa dependency tambahan)."""
+    r = max(0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+    if outline:
+        _round_rect(c, x0, y0, x1, y1, r, outline, None)
+        x0 += ow; y0 += ow; x1 -= ow; y1 -= ow
+        r = max(0, r - ow)
+    c.create_arc(x0, y0, x0 + 2*r, y0 + 2*r, start=90, extent=90,
+                 style="pieslice", fill=fill, outline="")
+    c.create_arc(x1 - 2*r, y0, x1, y0 + 2*r, start=0, extent=90,
+                 style="pieslice", fill=fill, outline="")
+    c.create_arc(x0, y1 - 2*r, x0 + 2*r, y1, start=180, extent=90,
+                 style="pieslice", fill=fill, outline="")
+    c.create_arc(x1 - 2*r, y1 - 2*r, x1, y1, start=270, extent=90,
+                 style="pieslice", fill=fill, outline="")
+    c.create_rectangle(x0 + r, y0, x1 - r, y1, fill=fill, outline="")
+    c.create_rectangle(x0, y0 + r, x1, y1 - r, fill=fill, outline="")
+
+
+class InsetButton(tk.Canvas):
+    """Tombol pill/oval (radius 50px) Inset 3D: cekung ke dalam, inner shadow,
+    garis tipis merah, hover merah lembut, klik makin masuk, animasi ringan.
+    Kompatibel dengan .configure(text=, style=, state=).
+    """
+    STYLES = {
+        "TButton": (INSET, HOVER_RED, INSET_DEEP, TEXT, "#3A1A1E"),
+        "Accent.TButton": ("#3A0B10", "#5A1017", "#240508", TEXT, PRIMARY),
+        "Stop.TButton": ("#331014", "#4B151C", "#1E0709", "#FF6B70", ACCENT),
+        "Nav.TButton": (SURFACE, "#281216", INSET_DEEP, MUTED, "#2A2A2A"),
+        "NavActive.TButton": ("#2E0C11", "#401117", "#1A0709", TEXT, PRIMARY),
+        "Pressed.TButton": (INSET_DEEP, INSET_DEEP, INSET_DEEP, MUTED, "#2A2A2A"),
+    }
+
+    def __init__(self, master, text="", command=None, style="TButton",
+                 width=None, height=44, **kw):
+        try:
+            self._parent_bg = master.cget("bg")
+        except Exception:
+            self._parent_bg = SURFACE
+        minw = int(len(text) * 7.6 + 44)
+        w = max(minw, int(width) * 8) if width else minw
+        super().__init__(master, width=w, height=height, bg=self._parent_bg,
+                         bd=0, highlightthickness=0, cursor="hand2")
+        self._cmd = command
+        self._style = style
+        self._state = "normal"
+        self._hover = False
+        self._pressed = False
+        self._anim = None
+        self._text = text
+        self._cur_bg = self._target_bg()
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Enter>", lambda _e: self._enter())
+        self.bind("<Leave>", lambda _e: self._leave())
+        self.bind("<ButtonPress-1>", lambda _e: self._down())
+        self.bind("<ButtonRelease-1>", lambda _e: self._up())
+        self._draw()
+
+    def _colors(self):
+        return self.STYLES.get(self._style, self.STYLES["TButton"])
+
+    def _target_bg(self):
+        base, hover, press, _fg, _ring = self._colors()
+        if self._state == "disabled":
+            return "#131313"
+        if self._pressed:
+            return press
+        if self._hover:
+            return hover
+        return base
+
+    def _draw(self, bg=None):
+        self.delete("all")
+        w = max(40, self.winfo_width() or int(self.cget("width")))
+        h = max(28, self.winfo_height() or int(self.cget("height")))
+        r = h // 2  # pill / kapsul
+        base, _hover, _press, fg, ring = self._colors()
+        if self._state == "disabled":
+            fg, ring = "#555555", "#262626"
+        cur = bg or self._target_bg()
+        # bayangan cekung: tepi atas/kiri gelap, bawah/kanan highlight tipis
+        _round_rect(self, 1, 1, w - 1, h - 1, r, BEVEL_DARK)
+        _round_rect(self, 2, 2, w - 2, h - 2, r - 1, BEVEL_LIGHT if self._state != "disabled" else "#1E1E1E")
+        _round_rect(self, 0, 0, w - 2, h - 2, r, cur, ring, 1)
+        # inner shadow arc (atas-kiri) + highlight lembut (bawah-kanan)
+        self.create_arc(3, 3, 3 + 2*r, 3 + 2*r, start=175, extent=95,
+                        style="arc", outline=BEVEL_DARK, width=2)
+        self.create_arc(w - 3 - 2*r, h - 3 - 2*r, w - 3, h - 3,
+                        start=0, extent=95, style="arc", outline="#383838", width=1)
+        self.create_text(w / 2, h / 2, text=self._text, fill=fg,
+                         font=("Segoe UI", 10, "bold"), anchor="center")
+
+    def _animate(self):
+        if self._anim:
+            try:
+                self.after_cancel(self._anim)
+            except Exception:
+                pass
+            self._anim = None
+        start = self._cur_bg
+        target = self._target_bg()
+        step = {"i": 0}
+        def tick():
+            step["i"] += 1
+            t = min(1.0, step["i"] / 3)
+            self._cur_bg = _blend(start, target, t)
+            self._draw(self._cur_bg)
+            if step["i"] < 3:
+                self._anim = self.after(18, tick)
+            else:
+                self._anim = None
+        tick()
+
+    def _enter(self):
+        if self._state == "disabled":
+            return
+        self._hover = True
+        self._animate()
+
+    def _leave(self):
+        self._hover = False
+        self._pressed = False
+        if self._state != "disabled":
+            self._animate()
+
+    def _down(self):
+        if self._state == "disabled":
+            return
+        self._pressed = True
+        self._animate()
+
+    def _up(self):
+        if self._state == "disabled":
+            return
+        was = self._pressed
+        self._pressed = False
+        self._animate()
+        if was and self._cmd:
+            self._cmd()
+
+    def configure(self, **kw):
+        if "text" in kw:
+            self._text = kw.pop("text")
+            self._draw()
+        if "style" in kw:
+            self._style = kw.pop("style")
+            self._cur_bg = self._target_bg()
+            self._draw()
+        if "state" in kw:
+            self._state = kw.pop("state")
+            self.configure(cursor="hand2" if self._state != "disabled" else "arrow")
+            self._cur_bg = self._target_bg()
+            self._draw()
+        if kw:
+            super().configure(**kw)
+        return self
+
+    def cget(self, key):
+        if key == "text":
+            return self._text
+        if key == "style":
+            return self._style
+        if key == "state":
+            return self._state
+        return super().cget(key)
+
+
+class RoundedCard(tk.Frame):
+    """Card rounded 18px dengan bevel inset tipis; .body = dirinya sendiri."""
+    def __init__(self, master, **kw):
+        try:
+            parent_bg = master.cget("bg")
+        except Exception:
+            parent_bg = BG
+        super().__init__(master, bg=parent_bg, bd=0, highlightthickness=0, **kw)
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0)
+        self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
+        self.canvas.bind("<Configure>", lambda _e: self._draw())
+        self.body = self
+
+    def _draw(self):
+        c = self.canvas
+        c.delete("all")
+        w = max(20, c.winfo_width())
+        h = max(20, c.winfo_height())
+        r = 18
+        _round_rect(c, 1, 1, w - 1, h - 1, r, BEVEL_DARK)
+        _round_rect(c, 0, 0, w - 2, h - 2, r, SURFACE2, "#2A2A2A", 1)
+        c.create_arc(2, 2, 2 + 2*r, 2 + 2*r, start=175, extent=95,
+                     style="arc", outline=BEVEL_DARK, width=1)
+        c.create_arc(w - 2 - 2*r, h - 2 - 2*r, w - 2, h - 2,
+                     start=0, extent=95, style="arc", outline="#2E2E2E", width=1)
+
+
+class InsetWell(tk.Frame):
+    """Input/log rounded inset."""
+    def __init__(self, master, **kw):
+        try:
+            parent_bg = master.cget("bg")
+        except Exception:
+            parent_bg = SURFACE2
+        super().__init__(master, bg=parent_bg, bd=0, highlightthickness=0, **kw)
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0)
+        self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
+        self.canvas.bind("<Configure>", lambda _e: self._draw())
+        self.inner = tk.Frame(self, bg=INSET, bd=0, highlightthickness=0)
+        self.inner.pack(fill="both", expand=True, padx=2, pady=2)
+
+    def _draw(self):
+        c = self.canvas
+        c.delete("all")
+        w = max(20, c.winfo_width()); h = max(20, c.winfo_height())
+        r = min(12, h // 2)
+        _round_rect(c, 1, 1, w - 1, h - 1, r, BEVEL_DARK)
+        _round_rect(c, 0, 0, w - 2, h - 2, r, INSET, "#2E2E2E", 1)
+        c.create_arc(2, 2, 2 + 2*r, 2 + 2*r, start=175, extent=95,
+                     style="arc", outline=BEVEL_DARK, width=1)
+        c.create_arc(w - 2 - 2*r, h - 2 - 2*r, w - 2, h - 2,
+                     start=0, extent=95, style="arc", outline="#2E2E2E", width=1)
+
+
+class TabHost(tk.Frame):
+    """Sidebar vertikal dengan indikator menu aktif merah + area konten."""
+    def __init__(self, master, **kw):
+        super().__init__(master, bg=BG, **kw)
+        self.tabs = []
+        self.nav_buttons = []
+        self.current = -1
+        self.nav = tk.Frame(self, bg=BG2, width=190, bd=0,
+                            highlightthickness=1, highlightbackground=BORDER)
+        self.nav.pack(side="left", fill="y", padx=(0, 12), pady=(0, 2))
+        self.nav.pack_propagate(False)
+        tk.Label(self.nav, text="MENU", bg=BG2, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=16, pady=(18, 10))
+        tk.Frame(self.nav, bg=PRIMARY, height=2, width=28).pack(anchor="w", padx=16, pady=(0, 14))
+        self.indicator = tk.Frame(self.nav, bg=PRIMARY, width=3)
+
+    def add(self, tab, text):
+        idx = len(self.tabs)
+        self.tabs.append((tab, text))
+        b = InsetButton(self.nav, text=text, style="Nav.TButton", height=42,
+                        command=lambda i=idx: self.show(i))
+        b.pack(fill="x", padx=10, pady=(0, 8))
+        self.nav_buttons.append(b)
+        tab.pack_forget()
+
+    def select(self, idx):
+        self.show(idx)
+
+    def show(self, idx):
+        if idx < 0 or idx >= len(self.tabs):
+            return
+        self.current = idx
+        for i, (tab, _) in enumerate(self.tabs):
+            tab.pack_forget()
+            self.nav_buttons[i].configure(
+                style="NavActive.TButton" if i == idx else "Nav.TButton")
+        tab, _ = self.tabs[idx]
+        tab.pack(fill="both", expand=True)
+        try:
+            self.indicator.place(in_=self.nav_buttons[idx], x=0, y=8,
+                                 width=3, height=26)
+        except Exception:
+            pass
+        for step in range(3):
+            self.after(step * 20, lambda c=_blend(BG, SURFACE, (step + 1) / 3):
+                       self.configure(bg=c))
+        self.after(80, lambda: self.configure(bg=BG))
+
+
 class RelayGui(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -323,6 +617,7 @@ class RelayGui(tk.Tk):
         self._build_ui()
         self._refresh_scenes()
         self._apply_loaded_phone_settings()
+        self._on_mode_change()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         # Titlebar Windows mengikuti tema gelap aplikasi (bukan putih default).
@@ -388,74 +683,29 @@ class RelayGui(tk.Tk):
         style = ttk.Style(self)
         style.theme_use("clam")
         style.configure("TFrame", background=BG)
-        style.configure("Card.TFrame", background=SURFACE)
         style.configure("TLabel", background=BG, foreground=TEXT, font=("Segoe UI", 10))
-        style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=("Segoe UI", 9))
-        style.configure("CardTitle.TLabel", background=SURFACE, foreground=TEXT,
-                        font=("Segoe UI", 13, "bold"))
-        style.configure("CardLabel.TLabel", background=SURFACE, foreground=MUTED,
-                        font=("Segoe UI", 9))
-        style.configure("CardValue.TLabel", background=SURFACE, foreground=TEXT,
-                        font=("Segoe UI", 11, "bold"))
-        style.configure("TButton", background=SURFACE2, foreground=TEXT,
-                        font=("Segoe UI", 10, "bold"), borderwidth=0, padding=(10, 7))
-        style.map("TButton",
-                  background=[("pressed", "#3D4E6E"), ("active", "#2A3348"),
-                              ("disabled", "#12161F")],
-                  foreground=[("pressed", "white"), ("disabled", MUTED)],
-                  relief=[("pressed", "sunken")])
-        style.configure("Accent.TButton", background=RED, foreground="white",
-                        font=("Segoe UI", 11, "bold"), borderwidth=0, padding=(12, 9))
-        style.map("Accent.TButton",
-                  background=[("pressed", "#9E130C"), ("active", "#FF3B30"),
-                              ("disabled", "#12161F")],
-                  foreground=[("disabled", MUTED)],
-                  relief=[("pressed", "sunken")])
-        style.configure("Pressed.TButton", background="#3D4E6E", foreground="white",
-                        font=("Segoe UI", 10, "bold"), borderwidth=0, padding=(10, 7),
-                        relief="sunken")
-        style.configure("TEntry", fieldbackground=SURFACE2, foreground=TEXT,
-                        insertcolor=TEXT, borderwidth=1, padding=(7, 5))
-        style.configure("TCombobox", fieldbackground=SURFACE2, background=SURFACE2,
-                        foreground=TEXT, borderwidth=1, padding=(6, 4))
+        style.configure("TEntry", fieldbackground=INSET, foreground=TEXT,
+                        insertcolor=ACCENT, borderwidth=0, padding=(8, 6))
+        style.map("TEntry", fieldbackground=[("focus", "#1A1415")],
+                  foreground=[("disabled", MUTED)])
+        style.configure("TCombobox", fieldbackground=INSET, background=INSET,
+                        foreground=TEXT, borderwidth=0, padding=(7, 5),
+                        arrowcolor=MUTED)
         style.map("TCombobox",
-                  fieldbackground=[("readonly", SURFACE2), ("disabled", SURFACE2)],
+                  fieldbackground=[("readonly", INSET), ("disabled", INSET_DEEP)],
                   foreground=[("readonly", TEXT), ("disabled", MUTED)],
-                  background=[("readonly", SURFACE2)])
-        style.configure("TRadiobutton", background=SURFACE, foreground=TEXT,
-                        font=("Segoe UI", 10))
-        style.configure("TNotebook", background=BG, borderwidth=0)
-        style.configure("TNotebook.Tab", background=SURFACE, foreground=MUTED,
-                        font=("Segoe UI", 10, "bold"), padding=(16, 7), borderwidth=0)
-        style.map("TNotebook.Tab", background=[("selected", SURFACE2)],
-                  foreground=[("selected", TEXT)])
+                  background=[("readonly", INSET)])
+        style.configure("Vertical.TScrollbar", background=SURFACE2,
+                        troughcolor=INSET, arrowcolor=MUTED, borderwidth=0)
+        style.map("Vertical.TScrollbar", background=[("active", PRIMARY)])
+
 
     # ---------------------------------------------------------- button feedback
     def _button(self, parent, **kw):
-        """ttk.Button dengan efek tekan yang jelas (warna berubah saat diklik)."""
-        style_used = kw.get("style", "TButton")
-        kw.setdefault("cursor", "hand2")
-        b = ttk.Button(parent, **kw)
-        b._orig_style = style_used
+        """Tombol pill Inset 3D (oval, cekung, aksen merah tipis)."""
+        kw.pop("cursor", None)
+        return InsetButton(parent, **kw)
 
-        def press(_e):
-            try:
-                if str(b.cget("state")) != "disabled":
-                    b.configure(style="Pressed.TButton")
-            except Exception:
-                pass
-
-        def release(_e):
-            try:
-                if str(b.cget("state")) != "disabled":
-                    b.configure(style=getattr(b, "_orig_style", "TButton"))
-            except Exception:
-                pass
-
-        b.bind("<ButtonPress-1>", press)
-        b.bind("<ButtonRelease-1>", release)
-        b.bind("<Leave>", release)
-        return b
 
     # ---------------------------------------------------------------- vars
     def _build_vars(self):
@@ -471,49 +721,65 @@ class RelayGui(tk.Tk):
 
     # ------------------------------------------------------------------ UI
     def _card(self, parent):
-        fr = tk.Frame(parent, bg=SURFACE, highlightbackground=BORDER,
-                      highlightthickness=1)
-        return fr
+        """Card rounded 18px dengan bevel inset halus."""
+        return RoundedCard(parent)
+
 
     def _entry_row(self, parent, label, var, width=22):
-        row = tk.Frame(parent, bg=SURFACE)
-        tk.Label(row, text=label, bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-        e = tk.Entry(row, textvariable=var, width=width, bg=SURFACE2, fg=TEXT,
-                     insertbackground=TEXT, relief="flat", font=("Segoe UI", 11),
-                     highlightbackground=BORDER, highlightthickness=1)
-        e.pack(fill="x", pady=(3, 0))
+        row = tk.Frame(parent, bg=SURFACE2)
+        tk.Label(row, text=label, bg=SURFACE2, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        well = InsetWell(row)
+        well.pack(fill="x", pady=(5, 0))
+        tk.Entry(well.inner, textvariable=var, width=width, bg=INSET, fg=TEXT,
+                 insertbackground=PRIMARY, relief="flat", font=("Segoe UI", 11),
+                 highlightthickness=0).pack(fill="x", padx=8, pady=6)
         return row
 
+
     def _combo_row(self, parent, label, var, values):
-        row = tk.Frame(parent, bg=SURFACE)
-        tk.Label(row, text=label, bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-        cb = ttk.Combobox(row, textvariable=var, values=values, state="readonly", width=30)
-        cb.pack(fill="x", pady=(3, 0))
+        row = tk.Frame(parent, bg=SURFACE2)
+        tk.Label(row, text=label, bg=SURFACE2, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        well = InsetWell(row)
+        well.pack(fill="x", pady=(5, 0))
+        cb = ttk.Combobox(well.inner, textvariable=var, values=values,
+                          state="readonly", width=28)
+        cb.pack(fill="x", padx=4, pady=3)
         return cb
 
+
     def _combo_cell(self, grid, row_idx, col_idx, label, var, values):
-        cell = tk.Frame(grid, bg=SURFACE)
+        cell = tk.Frame(grid, bg=SURFACE2)
         cell.grid(row=row_idx, column=col_idx, sticky="ew",
                   padx=(0, 10) if col_idx < 2 else 0, pady=(10, 0) if row_idx else 0)
-        tk.Label(cell, text=label, bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-        ttk.Combobox(cell, textvariable=var, values=values, state="readonly", width=16
-                     ).pack(fill="x", pady=(3, 0))
+        tk.Label(cell, text=label, bg=SURFACE2, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        well = InsetWell(cell)
+        well.pack(fill="x", pady=(5, 0))
+        ttk.Combobox(well.inner, textvariable=var, values=values,
+                     state="readonly", width=16).pack(fill="x", padx=4, pady=3)
         return cell
+
 
     def _entry_cell(self, grid, row_idx, col_idx, label, var):
-        cell = tk.Frame(grid, bg=SURFACE)
+        cell = tk.Frame(grid, bg=SURFACE2)
         cell.grid(row=row_idx, column=col_idx, sticky="ew",
                   padx=(0, 10) if col_idx < 2 else 0, pady=(10, 0) if row_idx else 0)
-        tk.Label(cell, text=label, bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-        tk.Entry(cell, textvariable=var, bg=SURFACE2, fg=TEXT, insertbackground=TEXT,
-                 relief="flat", font=("Segoe UI", 11), highlightbackground=BORDER,
-                 highlightthickness=1).pack(fill="x", pady=(3, 0))
+        tk.Label(cell, text=label, bg=SURFACE2, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        well = InsetWell(cell)
+        well.pack(fill="x", pady=(5, 0))
+        tk.Entry(well.inner, textvariable=var, bg=INSET, fg=TEXT,
+                 insertbackground=PRIMARY, relief="flat", font=("Segoe UI", 11),
+                 highlightthickness=0).pack(fill="x", padx=8, pady=6)
         return cell
 
+
     def _build_ui(self):
-        # header
         head = tk.Frame(self, bg=BG)
-        head.pack(fill="x", padx=16, pady=(14, 4))
+        head.pack(fill="x", padx=18, pady=(14, 6))
+        tk.Frame(head, bg=PRIMARY, width=4, height=42).pack(side="left", padx=(0, 12))
         if self._app_icon is not None:
             try:
                 tk.Label(head, image=self._app_icon, bg=BG).pack(side="left", padx=(0, 10))
@@ -523,49 +789,71 @@ class RelayGui(tk.Tk):
         title_box.pack(side="left")
         tk.Label(title_box, text="Relay Live", bg=BG, fg=TEXT,
                  font=("Segoe UI", 20, "bold")).pack(anchor="w")
-        tk.Label(title_box, text="Panel PC · kelola engine & relay dari satu jendela",
+        tk.Label(title_box, text="Panel PC  ·  dark red control center",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
         if is_admin():
-            tk.Label(head, text="  ADMINISTRATOR  ", bg="#14301B", fg=GREEN,
-                     font=("Segoe UI", 9, "bold")).pack(side="right", pady=(6, 0))
+            badge = tk.Frame(head, bg="#2A0B0F", highlightbackground=SECONDARY,
+                             highlightthickness=1)
+            badge.pack(side="right", pady=(6, 0))
+            tk.Label(badge, text="  ADMINISTRATOR  ", bg="#2A0B0F", fg=ACCENT,
+                     font=("Segoe UI", 8, "bold")).pack()
         else:
             b = self._button(head, text="Jalankan sebagai Administrator",
-                           style="Accent.TButton", command=self._relaunch_admin)
+                             style="Accent.TButton", command=self._relaunch_admin)
             b.pack(side="right")
             tk.Label(head, text="Game Capture butuh Admin. ", bg=BG, fg=AMBER,
                      font=("Segoe UI", 9)).pack(side="right")
 
-        # status cards
         cards = tk.Frame(self, bg=BG)
-        cards.pack(fill="x", padx=16, pady=8)
+        cards.pack(fill="x", padx=18, pady=6)
         self.lbl_ctrl, self.det_ctrl = self._status_card(cards, "ENGINE CONTROL (8770)", "—", MUTED)
         self.lbl_engine, self.det_engine = self._status_card(cards, "ENGINE OBS (PC)", "—", MUTED)
         self.lbl_relay, self.det_relay = self._status_card(cards, "RELAY HP (8768)", "—", MUTED)
 
-        self.msg = tk.Label(self, text="Siap. Panel membaca status tiap 2,5 detik.",
-                            bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w")
-        self.msg.pack(fill="x", padx=18, pady=(0, 6))
+        status_bar = InsetWell(self, height=30)
+        status_bar.pack(fill="x", padx=18, pady=(2, 8))
+        status_bar.pack_propagate(False)
+        self.msg = tk.Label(status_bar.inner, text="Siap. Panel membaca status tiap 2,5 detik.",
+                            bg=INSET, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.msg.pack(fill="both", padx=10)
+        self.progress = tk.Frame(status_bar.inner, bg=PRIMARY, height=2)
+        self.progress.place(relx=0, rely=1, y=-2, relwidth=0.0)
+        self._busy = 0
+        self._prog_pos = 0.0
 
-        nb = ttk.Notebook(self)
-        nb.pack(fill="both", expand=True, padx=16, pady=(0, 14))
-        self._tab_engine(nb)
-        self._tab_relay(nb)
-        self._tab_detail(nb)
-        self._tab_log(nb)
+        self.tab_host = TabHost(self)
+        self.tab_host.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        self._tab_engine(self.tab_host)
+        self._tab_relay(self.tab_host)
+        self._tab_detail(self.tab_host)
+        self._tab_log(self.tab_host)
+        self.tab_host.show(0)
+        self.after(1100, self._pulse_tick)
+
 
     def _status_card(self, parent, title, value, color):
         card = self._card(parent)
         card.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        inner = tk.Frame(card, bg=SURFACE)
-        inner.pack(padx=14, pady=10, anchor="w", fill="x")
-        tk.Label(inner, text=title, bg=SURFACE, fg=MUTED,
-                 font=("Segoe UI", 8, "bold")).pack(anchor="w")
-        lbl = tk.Label(inner, text=value, bg=SURFACE, fg=color,
-                       font=("Segoe UI", 13, "bold"))
-        lbl.pack(anchor="w", pady=(2, 0))
-        det = tk.Label(inner, text="", bg=SURFACE, fg=MUTED, font=("Segoe UI", 8))
-        det.pack(anchor="w", pady=(2, 0))
+        inner = card.body
+        pad = tk.Frame(inner, bg=SURFACE2)
+        pad.pack(padx=16, pady=13, anchor="w", fill="x")
+        top = tk.Frame(pad, bg=SURFACE2)
+        top.pack(anchor="w", fill="x")
+        dot = tk.Label(top, text="●", bg=SURFACE2, fg=color,
+                       font=("Segoe UI", 9))
+        dot.pack(side="left", padx=(0, 7))
+        tk.Label(top, text=title, bg=SURFACE2, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(side="left")
+        lbl = tk.Label(pad, text=value, bg=SURFACE2, fg=color,
+                       font=("Segoe UI", 12, "bold"))
+        lbl.pack(anchor="w", pady=(6, 0))
+        det = tk.Label(pad, text="", bg=SURFACE2, fg=MUTED, font=("Segoe UI", 8))
+        det.pack(anchor="w", pady=(3, 0))
+        if not hasattr(self, "_pulse_dots"):
+            self._pulse_dots = []
+        self._pulse_dots.append((dot, color))
         return lbl, det
+
 
     # ------------------------------------------------------------ tab Engine
     def _tab_engine(self, nb):
@@ -582,15 +870,29 @@ class RelayGui(tk.Tk):
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
         radios = tk.Frame(body, bg=SURFACE)
         radios.pack(anchor="w", pady=(6, 2))
-        ttk.Radiobutton(radios, text="Relay ke HP (diteruskan ke platform)",
-                        variable=self.engine_mode, value="relay").pack(anchor="w")
-        ttk.Radiobutton(radios, text="Direct ke platform (profil OBS)",
-                        variable=self.engine_mode, value="direct").pack(anchor="w", pady=(3, 0))
+        self.mode_radios = {}
+        for txt, val in [("Relay ke HP (diteruskan ke platform)", "relay"),
+                         ("Direct ke platform (profil OBS)", "direct")]:
+            row = tk.Frame(radios, bg=SURFACE, cursor="hand2")
+            row.pack(anchor="w", pady=(0, 6) if val == "relay" else 0)
+            dot = tk.Label(row, text="○", bg=SURFACE, fg=MUTED,
+                           font=("Segoe UI", 13, "bold"))
+            dot.pack(side="left")
+            lab = tk.Label(row, text=txt, bg=SURFACE, fg=TEXT,
+                           font=("Segoe UI", 10))
+            lab.pack(side="left", padx=(6, 0))
+            for w in (row, dot, lab):
+                w.bind("<Button-1>", lambda _e, v=val: self._choose_mode(v))
+            self.mode_radios[val] = (dot, lab)
         tk.Label(body, text="Kualitas stream mengikuti setting OBS.",
                  bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 10))
 
-        self._entry_row(body, "IP HP (kosong = auto)", self.phone_ip, width=30).pack(fill="x", pady=(0, 10))
-        self._entry_row(body, "Stream key lokal PC→HP", self.local_key, width=24).pack(fill="x", pady=(0, 10))
+        self.relay_fields = tk.Frame(body, bg=SURFACE)
+        self.relay_fields.pack(fill="x")
+        self._entry_row(self.relay_fields, "IP HP (kosong = auto)",
+                        self.phone_ip, width=30).pack(fill="x", pady=(0, 10))
+        self._entry_row(self.relay_fields, "Stream key lokal PC→HP",
+                        self.local_key, width=24).pack(fill="x", pady=(0, 10))
 
         default_profile, default_collection = obs_defaults()
         profiles = [DEFAULT_OPTION] + obs_profiles()
@@ -614,14 +916,13 @@ class RelayGui(tk.Tk):
         rbody.pack(padx=16, pady=14)
         tk.Label(rbody, text="Kontrol", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
-        tk.Label(rbody, text="Direct jalan langsung dari panel (tanpa Engine Control). "
-                             "Relay memakai Engine Control 8770.",
-                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9),
-                 justify="left").pack(anchor="w", pady=(2, 12))
-        # Satu tombol toggle: server 8770 terjangkau (SIAP) = tombol Hentikan.
+        self.lbl_mode_hint = tk.Label(rbody, text="", bg=SURFACE2, fg=MUTED,
+                                      font=("Segoe UI", 9), justify="left",
+                                      wraplength=290)
+        self.lbl_mode_hint.pack(anchor="w", pady=(2, 12))
+        # Disembunyikan pada mode Direct (tidak memakai Engine Control).
         self.btn_control_toggle = self._button(rbody, text="▶  Jalankan Engine Control",
-                                             width=30, command=self._toggle_control_server)
-        self.btn_control_toggle.pack(fill="x", pady=(0, 8))
+                                               width=30, command=self._toggle_control_server)
         # Satu tombol toggle: label & aksi mengikuti status engine.
         self.btn_engine_toggle = self._button(rbody, text="▶  Jalankan Engine",
                                             style="Accent.TButton", width=30,
@@ -699,12 +1000,16 @@ class RelayGui(tk.Tk):
         tk.Label(rbody, text="Tujuan RTMP di HP", bg=SURFACE, fg=TEXT,
                  font=("Segoe UI", 12, "bold")).pack(anchor="w")
         tk.Label(rbody, text="Daftar dibaca dari aplikasi HP. Toggle ON/OFF tujuan diatur di HP.",
-                 bg=SURFACE, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 8))
+                 bg=SURFACE2, fg=MUTED, font=("Segoe UI", 9),
+                 justify="left", wraplength=240).pack(anchor="w", pady=(2, 8))
 
-        self.dest_list = tk.Listbox(rbody, bg=SURFACE2, fg=TEXT, relief="flat",
-                                    highlightbackground=BORDER, highlightthickness=1,
+        well_lb = InsetWell(rbody)
+        well_lb.pack(fill="both", expand=True)
+        self.dest_list = tk.Listbox(well_lb.inner, bg=INSET, fg=TEXT, relief="flat",
+                                    highlightthickness=0, selectbackground="#3A0B10",
+                                    selectforeground=TEXT,
                                     font=("Segoe UI", 9), activestyle="none")
-        self.dest_list.pack(fill="both", expand=True)
+        self.dest_list.pack(fill="both", expand=True, padx=6, pady=6)
 
         addrow = tk.Frame(rbody, bg=SURFACE)
         addrow.pack(fill="x", pady=(10, 0))
@@ -802,18 +1107,25 @@ class RelayGui(tk.Tk):
         wrap = tk.Frame(tab, bg=BG)
         wrap.pack(fill="both", expand=True, padx=10, pady=10)
 
-        self.engine_status_text = tk.Text(wrap, bg=SURFACE2, fg=TEXT, relief="flat",
+        well_st = InsetWell(wrap, height=86)
+        well_st.pack(fill="x", pady=(0, 8))
+        self.engine_status_text = tk.Text(well_st.inner, bg=INSET, fg=TEXT, relief="flat",
                                           font=("Consolas", 9), height=4, wrap="word",
-                                          highlightbackground=BORDER, highlightthickness=1)
-        self.engine_status_text.pack(fill="x", pady=(0, 8))
+                                          highlightthickness=0)
+        self.engine_status_text.pack(fill="both", expand=True, padx=8, pady=6)
 
         top = tk.Frame(wrap, bg=BG)
         top.pack(fill="x", pady=(0, 8))
         self._button(top, text="Muat Log Engine", command=self._refresh_engine_log).pack(side="left")
         self._button(top, text="Muat Log HP", command=self._refresh_phone_log).pack(side="left", padx=(8, 0))
-        tk.Checkbutton(top, text="Auto-refresh log", variable=self.auto_log, bg=BG, fg=TEXT,
-                       activebackground=BG, activeforeground=TEXT,
-                       selectcolor=SURFACE2, font=("Segoe UI", 9)).pack(side="left", padx=(14, 0))
+        self.chk_autolog = tk.Label(top, text="", bg=BG, fg=TEXT,
+                                    font=("Segoe UI", 9), cursor="hand2")
+        self.chk_autolog.pack(side="left", padx=(14, 0))
+        def _toggle_autolog(_e=None):
+            self.auto_log.set(not self.auto_log.get())
+            self._sync_autolog()
+        self.chk_autolog.bind("<Button-1>", _toggle_autolog)
+        self._sync_autolog()
 
         self.engine_log_text = self._log_box(wrap, "Log Engine (engine.log)")
         self.engine_log_text.pack(fill="both", expand=True, pady=(0, 10))
@@ -822,15 +1134,18 @@ class RelayGui(tk.Tk):
 
     def _log_box(self, parent, title):
         frame = self._card(parent)
-        body = tk.Frame(frame, bg=SURFACE)
-        body.pack(padx=12, pady=10, fill="both", expand=True)
-        tk.Label(body, text=title, bg=SURFACE, fg=MUTED,
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 6))
-        txt = tk.Text(body, bg="#0D1117", fg="#C9D1D9", relief="flat",
-                      font=("Consolas", 9), wrap="none", highlightbackground=BORDER,
-                      highlightthickness=1)
-        txt.pack(fill="both", expand=True)
+        body = frame.body
+        body.pack(padx=14, pady=12, fill="both", expand=True)
+        tk.Label(body, text=title, bg=SURFACE2, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 8))
+        well = InsetWell(body)
+        well.pack(fill="both", expand=True)
+        txt = tk.Text(well.inner, bg="#0C0C0C", fg=TEXT, relief="flat",
+                      font=("Consolas", 9), wrap="none", highlightthickness=0,
+                      insertbackground=PRIMARY)
+        txt.pack(fill="both", expand=True, padx=6, pady=6)
         return txt
+
 
     # ------------------------------------------------------------ networking
     def _engine_status(self):
@@ -911,6 +1226,30 @@ class RelayGui(tk.Tk):
             self._stop_control_server()
         else:
             self._start_control_server()
+
+    def _choose_mode(self, value):
+        if self.engine_mode.get() != value:
+            self.engine_mode.set(value)
+        self._on_mode_change()
+
+    def _on_mode_change(self):
+        for val, (dot, lab) in self.mode_radios.items():
+            active = self.engine_mode.get() == val
+            dot.configure(text="●" if active else "○",
+                          fg=RED if active else MUTED)
+            lab.configure(fg=TEXT if active else MUTED)
+        direct = self.engine_mode.get() == "direct"
+        self.lbl_mode_hint.configure(
+            text="Direct jalan langsung dari panel tanpa Engine Control."
+            if direct else "Relay memakai Engine Control 8770 untuk menjalankan engine.")
+        if direct:
+            self.btn_control_toggle.pack_forget()
+            self.relay_fields.pack_forget()
+        else:
+            self.btn_control_toggle.pack(fill="x", pady=(0, 8),
+                                         before=self.btn_engine_toggle)
+            self.relay_fields.pack(fill="x")
+            self._save_settings()
 
     # --------------------------------------------------------- proses & stop bersih
     @staticmethod
@@ -1369,18 +1708,21 @@ class RelayGui(tk.Tk):
         # Tombol Engine Control: server terjangkau (SIAP) berarti tampil Hentikan.
         # Mode direct tidak memerlukan Engine Control.
         if self.engine_mode.get() == "direct":
-            self.btn_control_toggle.configure(text="Engine Control (tidak diperlukan)",
-                                              style="TButton")
+            self.btn_control_toggle.pack_forget()
         elif engine is None:
+            self.btn_control_toggle.pack(fill="x", pady=(0, 8),
+                                         before=self.btn_engine_toggle)
             self.btn_control_toggle.configure(text="▶  Jalankan Engine Control",
-                                              style="Accent.TButton")
+                                              style="TButton")
         else:
+            self.btn_control_toggle.pack(fill="x", pady=(0, 8),
+                                         before=self.btn_engine_toggle)
             self.btn_control_toggle.configure(text="■  Hentikan Engine Control",
                                               style="TButton")
 
         # Tombol engine: satu tombol, label mengikuti status.
         if engine is not None and engine.get("running"):
-            self.btn_engine_toggle.configure(text="■  Hentikan Engine", style="TButton")
+            self.btn_engine_toggle.configure(text="■  Hentikan Engine", style="Stop.TButton")
         else:
             self.btn_engine_toggle.configure(text="▶  Jalankan Engine", style="Accent.TButton")
 
@@ -1476,6 +1818,35 @@ class RelayGui(tk.Tk):
             self.dest_list.insert("end", f"{platform_of(u)} — {u}")
 
     # ----------------------------------------------------------------- close
+    def _sync_autolog(self):
+        on = self.auto_log.get()
+        try:
+            self.chk_autolog.configure(
+                text=("●  " if on else "○  ") + "Auto-refresh log",
+                fg=ACCENT if on else MUTED)
+        except Exception:
+            pass
+
+    def _pulse_tick(self):
+        """Animasi status koneksi ringan (1,2 detik, 3 titik saja)."""
+        try:
+            blink = bool(getattr(self, "_pulse_on", False))
+            self._pulse_on = not blink
+            for dot, color in getattr(self, "_pulse_dots", []):
+                dot.configure(fg=_blend(color, SURFACE2, 0.45) if blink else color)
+        except Exception:
+            pass
+        self.after(1200, self._pulse_tick)
+
+    def _update_progress(self):
+        if getattr(self, "_busy", 0) > 0:
+            self._prog_pos = (self._prog_pos + 0.04) % 1.0
+            self.progress.place(relx=max(0.0, self._prog_pos - 0.2),
+                                rely=1, y=-2, relwidth=0.2)
+            self.after(90, self._update_progress)
+        else:
+            self.progress.place_forget()
+
     def _on_close(self, destroy_only=False):
         self._save_settings()
         self.poll_stop.set()
